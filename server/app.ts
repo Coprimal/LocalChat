@@ -67,6 +67,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const validName = (s: string) => s.length >= 1 && s.length <= 64;
 const validPassword = (s: string) => s.length >= 6 && s.length <= 256;
 const MAX_FAILS = 5;
+const MAX_USER_FAILS = 20;
 const LOCK_MS = 30_000;
 const MAX_LOCK_MS = 15 * 60_000;
 
@@ -115,24 +116,29 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
   const body = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
   const unauthorized = (reply: FastifyReply) => reply.code(401).send({ error: 'unauthorized' });
 
-  // Password attempts per user and client IP (so another device can't lock the owner out): after MAX_FAILS wrong
-  // ones in a row, locked for LOCK_MS, doubling per further failure.
+  // Wrong password attempts, counted per user and client IP (locks one guessing device after MAX_FAILS) and per user
+  // across all IPs (locks after MAX_USER_FAILS, so changing IP doesn't help). Each lock lasts LOCK_MS, doubling per
+  // further failure. Devices that already hold a cookie are not affected.
   const failures = new Map<string, { count: number; until: number }>();
 
   /** Checks the user's password, or sends 429 while locked / 401 when wrong. True when it matches. */
   async function verifyPassword(reply: FastifyReply, user: User, password: string): Promise<boolean> {
-    const key = `${user.id}|${reply.request.ip}`;
-    const f = failures.get(key) ?? { count: 0, until: 0 };
-    if (f.until > Date.now()) {
-      reply.code(429).send({ error: 'too many attempts', retryAfter: Math.ceil((f.until - Date.now()) / 1000) });
+    const limits: [string, number][] = [[`${user.id}|${reply.request.ip}`, MAX_FAILS], [`${user.id}`, MAX_USER_FAILS]];
+    const counters = limits.map(([key]) => failures.get(key) ?? { count: 0, until: 0 });
+    const until = Math.max(...counters.map((f) => f.until));
+    if (until > Date.now()) {
+      reply.code(429).send({ error: 'too many attempts', retryAfter: Math.ceil((until - Date.now()) / 1000) });
       return false;
     }
     // Count before the await, so parallel attempts cannot all pass the lock check.
-    f.count++;
-    if (f.count >= MAX_FAILS) f.until = Date.now() + Math.min(LOCK_MS * 2 ** (f.count - MAX_FAILS), MAX_LOCK_MS);
-    failures.set(key, f);
+    limits.forEach(([key, max], i) => {
+      const f = counters[i];
+      f.count++;
+      if (f.count >= max) f.until = Date.now() + Math.min(LOCK_MS * 2 ** (f.count - max), MAX_LOCK_MS);
+      failures.set(key, f);
+    });
     if (await checkPassword(password, user.passwordHash ?? '')) {
-      failures.delete(key);
+      for (const [key] of limits) failures.delete(key);
       return true;
     }
     reply.code(401).send({ error: 'wrong password' });
