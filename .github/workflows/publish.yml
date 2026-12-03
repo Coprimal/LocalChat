@@ -52,8 +52,20 @@ jobs:
             exit 1
           fi
 
+      # The first version is published by hand (trusted publishing needs the package to exist):
+      # its tag then only creates the GitHub Release.
+      - name: Check if this version is already on npm
+        id: npm
+        run: |
+          SPEC="$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")"
+          if npm view "$SPEC" version >/dev/null 2>&1; then
+            echo "::notice::$SPEC is already on npm, skipping publish"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # prepublishOnly runs `pnpm build && pnpm check:package` first.
       - name: Publish to npm
+        if: steps.npm.outputs.published != 'true'
         run: npm publish --provenance
 
   release:

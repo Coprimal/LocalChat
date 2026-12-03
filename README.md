@@ -4,7 +4,7 @@
 
 # LocalChat
 
-**Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else joins from a browser.**
+Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else joins from a browser.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Node 22.18+](https://img.shields.io/badge/node-%E2%89%A522.18-green)
