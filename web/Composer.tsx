@@ -5,17 +5,18 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type ClipboardEvent,
   type CSSProperties,
-  type KeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
+import { EditorView, placeholder as placeholderExt } from '@codemirror/view';
 import emojiDataUrl from 'emoji-picker-element-data/en/emojibase/data.json?url';
 import { ApiError, avatarUrl, emit, off, on, upload, type Message, type PublicUser } from './api.ts';
 import { fold } from './Dialogs.tsx';
+import { applyFormat, inOpenFence, markdownEditor, pasteLink, replaceRange, type Format } from './editor.ts';
 import { plainText } from './markdown.ts';
 import { Avatar } from './Sidebar.tsx';
 
@@ -51,6 +52,9 @@ export function clearDrafts() {
   draftsEpoch++;
 }
 
+// Marks the editor transactions that set the text from React state, so they aren't echoed back as edits.
+const External = Annotation.define<boolean>();
+
 const finePointer = () => window.matchMedia('(pointer: fine)').matches;
 
 export const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
@@ -66,8 +70,6 @@ const MAX_FILES = 20;
 const PREVIEW_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /* Markdown toolbar */
-
-type Format = 'bold' | 'italic' | 'strike' | 'code' | 'codeblock' | 'link' | 'quote' | 'list';
 
 const icon = (children: ReactNode) => (
   <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
@@ -94,107 +96,6 @@ function shortcutOf(e: KeyboardEvent): Format | null {
   const k = e.key.toLowerCase();
   if (e.shiftKey) return k === 'x' ? 'strike' : k === 'c' ? 'codeblock' : null;
   return k === 'b' ? 'bold' : k === 'i' ? 'italic' : k === 'e' ? 'code' : k === 'k' ? 'link' : null;
-}
-
-/**
- * Replaces [start, end) with `text` and selects [selStart, selEnd]. Goes through execCommand when the
- * browser supports it, so native undo works; otherwise setRangeText plus an input event for React.
- */
-function replaceRange(
-  ta: HTMLTextAreaElement,
-  start: number,
-  end: number,
-  text: string,
-  selStart = start + text.length,
-  selEnd = selStart,
-) {
-  ta.focus();
-  ta.setSelectionRange(start, end);
-  let done = false;
-  try {
-    done = document.execCommand('insertText', false, text);
-  } catch {
-    done = false;
-  }
-  if (!done || ta.value.slice(start, start + text.length) !== text) {
-    ta.setRangeText(text, start, end, 'end');
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  ta.setSelectionRange(selStart, selEnd);
-}
-
-/** Wraps the selection in `mark` (spaces at its edges stay outside), or unwraps it when already wrapped. */
-function wrap(ta: HTMLTextAreaElement, mark: string) {
-  const v = ta.value;
-  let s = ta.selectionStart;
-  let e = ta.selectionEnd;
-  while (s < e && /\s/.test(v[s])) s++;
-  while (e > s && /\s/.test(v[e - 1])) e--;
-  const sel = v.slice(s, e);
-  const n = mark.length;
-  if (v.slice(s - n, s) === mark && v.slice(e, e + n) === mark) {
-    replaceRange(ta, s - n, e + n, sel, s - n, e - n);
-  } else {
-    replaceRange(ta, s, e, mark + sel + mark, s + n, e + n);
-  }
-}
-
-/** Adds `prefix` to every selected line, or removes it when all of them have it. */
-function prefixLines(ta: HTMLTextAreaElement, prefix: string) {
-  const v = ta.value;
-  const { selectionStart: s, selectionEnd: e } = ta;
-  const start = v.lastIndexOf('\n', s - 1) + 1;
-  let end = v.indexOf('\n', e);
-  if (end < 0) end = v.length;
-  // A selection that ends right after a newline doesn't take the next line.
-  if (e > s && v[e - 1] === '\n') end = e - 1;
-  const lines = v.slice(start, end).split('\n');
-  const all = lines.every((l) => l.startsWith(prefix));
-  const out = lines.map((l) => (all ? l.slice(prefix.length) : prefix + l)).join('\n');
-  if (s === e) {
-    const caret = Math.max(start, s + out.length - (end - start));
-    replaceRange(ta, start, end, out, caret, caret);
-  } else {
-    replaceRange(ta, start, end, out, start, start + out.length);
-  }
-}
-
-function applyFormat(ta: HTMLTextAreaElement, f: Format) {
-  const v = ta.value;
-  const { selectionStart: s, selectionEnd: e } = ta;
-  const sel = v.slice(s, e);
-  switch (f) {
-    case 'bold':
-      return wrap(ta, '**');
-    case 'italic':
-      return wrap(ta, '_');
-    case 'strike':
-      return wrap(ta, '~~');
-    case 'code':
-      return wrap(ta, '`');
-    case 'quote':
-      return prefixLines(ta, '> ');
-    case 'list':
-      return prefixLines(ta, '- ');
-    case 'link':
-      if (/^(https?:\/\/|www\.)\S+$/i.test(sel)) return replaceRange(ta, s, e, `[text](${sel})`, s + 1, s + 5);
-      if (!sel) return replaceRange(ta, s, e, '[text](url)', s + 1, s + 5);
-      return replaceRange(ta, s, e, `[${sel}](url)`, s + sel.length + 3, s + sel.length + 6);
-    case 'codeblock': {
-      // The fence lines need lines of their own.
-      const before = s > 0 && v[s - 1] !== '\n' ? '\n' : '';
-      const after = e < v.length && v[e] !== '\n' ? '\n' : '';
-      const inner = s + before.length + 4;
-      return replaceRange(ta, s, e, `${before}\`\`\`\n${sel}\n\`\`\`${after}`, inner, inner + sel.length);
-    }
-  }
-}
-
-/** True when the caret is inside a ``` fence that isn't closed before it. */
-function inOpenFence(v: string, caret: number): boolean {
-  let open = false;
-  for (const line of v.slice(0, caret).split('\n')) if (/^ {0,3}```/.test(line)) open = !open;
-  return open;
 }
 
 /* Mentions */
@@ -283,12 +184,13 @@ export function Composer({
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const ref = useRef<EditorView | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
   const [formatOpen, setFormatOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<DOMRect | null>(null);
-  // Caret position for the mention popup; -1 when text is selected or the textarea lost focus.
+  // Caret position for the mention popup; -1 when text is selected or the editor lost focus.
   const [caret, setCaret] = useState(-1);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionClosedAt, setMentionClosedAt] = useState<number | null>(null);
@@ -317,14 +219,13 @@ export function Composer({
   const matches = mention && mention.start !== mentionClosedAt ? rankMembers(members, mention.query) : [];
   const mentionPick = Math.min(mentionIndex, matches.length - 1);
 
-  function syncCaret(ta: HTMLTextAreaElement) {
-    setCaret(ta.selectionStart === ta.selectionEnd ? ta.selectionStart : -1);
+  function syncCaret(view: EditorView) {
+    const sel = view.state.selection.main;
+    setCaret(view.hasFocus && sel.empty ? sel.head : -1);
   }
 
-  function change(ta: HTMLTextAreaElement) {
-    const v = ta.value;
+  function change(v: string) {
     setError('');
-    syncCaret(ta);
     setMentionIndex(0);
     if (editing) return setEditText(v);
     setText(v);
@@ -337,13 +238,77 @@ export function Composer({
     }
   }
 
-  // Grows with the text; CSS caps it at about 40% of the viewport, then it scrolls.
+  // The editor is made once; its handlers call the latest render's functions through this ref.
+  const live = useRef({ change, syncCaret, onKeyDown, onPaste });
+  live.current = { change, syncCaret, onKeyDown, onPaste };
+  const dynamic = useRef(new Compartment());
+  const dynamicExt = () => [
+    placeholderExt(placeholder),
+    EditorView.contentAttributes.of({
+      'aria-label': placeholder,
+      'aria-autocomplete': 'list',
+      'aria-expanded': String(matches.length > 0),
+      enterkeyhint: 'send',
+      // CodeMirror turns these off (it is a code editor); a chat box keeps them, as the textarea did.
+      spellcheck: 'true',
+      autocorrect: 'on',
+      autocapitalize: 'sentences',
+    }),
+  ];
+
   useLayoutEffect(() => {
-    const ta = ref.current;
-    if (!ta) return;
-    ta.style.height = 'auto';
-    ta.style.height = `${ta.scrollHeight}px`;
+    const view = new EditorView({
+      parent: hostRef.current!,
+      state: EditorState.create({
+        doc: value,
+        // A draft opens with the caret at its end.
+        selection: { anchor: value.length },
+        extensions: [
+          markdownEditor(),
+          dynamic.current.of(dynamicExt()),
+          // Before the editor's keymap: Enter sends, and the mention popup takes the arrows.
+          Prec.highest(
+            EditorView.domEventHandlers({
+              keydown: (e, view) => live.current.onKeyDown(e, view),
+              paste: (e, view) => live.current.onPaste(e, view),
+              // Dropped files go to the pane's drop handler (attachments), not into the text.
+              drop: (e) => !!e.dataTransfer?.files.length,
+            }),
+          ),
+          EditorView.updateListener.of((u) => {
+            const own = u.transactions.some((tr) => tr.annotation(External));
+            if (u.docChanged && !own) live.current.change(u.state.doc.toString());
+            if (u.docChanged || u.selectionSet || u.focusChanged) live.current.syncCaret(u.view);
+          }),
+        ],
+      }),
+    });
+    ref.current = view;
+    return () => {
+      view.destroy();
+      ref.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Text set from outside the editor (edit start, send, a failed send restoring it) replaces its document.
+  useLayoutEffect(() => {
+    const view = ref.current;
+    if (!view) return;
+    const cur = view.state.doc.toString();
+    if (cur === value) return;
+    view.dispatch({
+      changes: { from: 0, to: cur.length, insert: value },
+      selection: { anchor: value.length },
+      annotations: [External.of(true), Transaction.addToHistory.of(false)],
+    });
   }, [value]);
+
+  const expanded = matches.length > 0;
+  useLayoutEffect(() => {
+    ref.current?.dispatch({ effects: dynamic.current.reconfigure(dynamicExt()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeholder, expanded]);
 
   // Focus on open (not on touch screens: that would pop the keyboard up) and when reply/edit starts.
   useEffect(() => {
@@ -351,10 +316,10 @@ export function Composer({
   }, []);
 
   useEffect(() => {
-    const ta = ref.current;
-    if (!action || !ta) return;
-    ta.focus();
-    ta.setSelectionRange(ta.value.length, ta.value.length);
+    const view = ref.current;
+    if (!action || !view) return;
+    view.focus();
+    view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
   }, [action]);
 
   /* Typing indicator: other people's typing events, each shown for 4 s after the last one. */
@@ -450,14 +415,21 @@ export function Composer({
     addFiles(files);
   }
 
-  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = [...e.clipboardData.files];
+  /** True when the paste was handled here; otherwise the editor pastes the text itself. */
+  function onPaste(e: ClipboardEvent, view: EditorView): boolean {
+    const data = e.clipboardData;
+    if (!data) return false;
+    const files = [...data.files];
     // Office apps (Excel, Word) copy text, HTML and an image of it: paste the text then.
     // A browser "Copy image" (HTML only) or a Finder file (plain name only) still uploads.
-    const types = e.clipboardData.types;
-    if (files.length === 0 || (types.includes('text/plain') && types.includes('text/html'))) return;
+    const types = data.types;
+    if (files.length === 0 || (types.includes('text/plain') && types.includes('text/html'))) {
+      if (!pasteLink(view, data.getData('text/plain'))) return false;
+    } else {
+      addFiles(files);
+    }
     e.preventDefault();
-    addFiles(files);
+    return true;
   }
 
   /* Sending */
@@ -523,15 +495,16 @@ export function Composer({
   }
 
   function pickMention(u: PublicUser) {
-    const ta = ref.current;
-    if (!ta || !mention) return;
-    replaceRange(ta, mention.start, caret, `@${u.handle} `);
+    const view = ref.current;
+    if (!view || !mention) return;
+    replaceRange(view, mention.start, caret, `@${u.handle} `);
   }
 
   function insertEmoji(emoji: string) {
-    const ta = ref.current;
-    if (!ta) return;
-    replaceRange(ta, ta.selectionStart, ta.selectionEnd, emoji);
+    const view = ref.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    replaceRange(view, from, to, emoji);
     setEmojiAnchor(null);
   }
 
@@ -540,51 +513,58 @@ export function Composer({
     if (finePointer()) ref.current?.focus();
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+  /** True when the key was handled here; otherwise the editor's own keymap gets it. */
+  function onKeyDown(e: KeyboardEvent, view: EditorView): boolean {
     // An IME (e.g. Vietnamese Telex) uses Enter and Esc to commit or cancel its composition.
     // Safari sends the commit keydown with isComposing false but keyCode 229.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    const ta = e.currentTarget;
+    if (e.isComposing || e.keyCode === 229 || view.composing) return false;
+    const handled = () => {
+      e.preventDefault();
+      return true;
+    };
 
     if (matches.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
         const step = e.key === 'ArrowDown' ? 1 : -1;
         setMentionIndex((mentionPick + step + matches.length) % matches.length);
-        return;
+        return handled();
       }
       if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-        e.preventDefault();
         pickMention(matches[mentionPick]);
-        return;
+        return handled();
       }
       if (e.key === 'Escape') {
-        e.preventDefault();
         setMentionClosedAt(mention!.start);
-        return;
+        return handled();
       }
     }
 
     const format = shortcutOf(e);
     if (format) {
-      e.preventDefault();
-      applyFormat(ta, format);
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      // Inside an unclosed ``` fence, Enter is a newline (the native one, so undo keeps working).
-      if (inOpenFence(ta.value, ta.selectionStart)) return;
-      e.preventDefault();
-      submit();
-    } else if (e.key === 'Escape') {
-      if (emojiAnchor) {
-        e.preventDefault();
-        closeEmoji();
-      } else if (action) {
-        e.preventDefault();
-        onCancelAction();
-      }
-    } else if (e.key === 'ArrowUp' && !value && !action && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
-      if (onEditLast()) e.preventDefault();
+      applyFormat(view, format);
+      return handled();
     }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      // Inside an unclosed ``` fence, Enter is a newline.
+      if (inOpenFence(view.state.doc.toString(), view.state.selection.main.head)) return false;
+      submit();
+      return handled();
+    }
+    if (e.key === 'Escape') {
+      if (emojiAnchor) {
+        closeEmoji();
+        return handled();
+      }
+      if (action) {
+        onCancelAction();
+        return handled();
+      }
+      return false;
+    }
+    if (e.key === 'ArrowUp' && view.state.doc.length === 0 && !action && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      return onEditLast() ? handled() : false;
+    }
+    return false;
   }
 
   const author = action ? (users.get(action.message.userId)?.displayName ?? 'Unknown') : '';
@@ -669,22 +649,7 @@ export function Composer({
           </div>
         )}
 
-        <textarea
-          ref={ref}
-          className="composer-input"
-          rows={1}
-          value={value}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          onChange={(e) => change(e.target)}
-          onSelect={(e) => syncCaret(e.currentTarget)}
-          onBlur={() => setCaret(-1)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          enterKeyHint="send"
-          aria-autocomplete="list"
-          aria-expanded={matches.length > 0}
-        />
+        <div ref={hostRef} className="composer-input" />
 
         <div className="composer-tools">
           <button

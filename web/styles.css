@@ -1703,6 +1703,11 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* Headings, in messages and in the composer: one size, a little above the body text. */
+:root {
+  --md-heading-size: 1.125em;
+}
+
 .md > :first-child {
   margin-top: 0;
 }
@@ -1755,6 +1760,54 @@ select {
   background: none;
   font-size: 0.86em;
   white-space: pre;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: var(--space-xs) 0 var(--space-2xs);
+  font-size: var(--md-heading-size);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Every level has the same size: the "#"s in front tell them apart, as in the composer. */
+.md :is(h1, h2, h3, h4, h5, h6)::before {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.md h1::before {
+  content: '# ';
+  content: '# ' / '';
+}
+
+.md h2::before {
+  content: '## ';
+  content: '## ' / '';
+}
+
+.md h3::before {
+  content: '### ';
+  content: '### ' / '';
+}
+
+.md h4::before {
+  content: '#### ';
+  content: '#### ' / '';
+}
+
+.md h5::before {
+  content: '##### ';
+  content: '##### ' / '';
+}
+
+.md h6::before {
+  content: '###### ';
+  content: '###### ' / '';
 }
 
 .md blockquote {
@@ -2424,32 +2477,97 @@ select {
   outline: 2px solid var(--color-accent-soft);
 }
 
-.composer-box:has(.composer-input:focus-visible) {
+.composer-box:has(.composer-input :focus-visible) {
   outline-color: var(--color-focus);
   outline-offset: -1px;
 }
 
+/* The editor (CodeMirror, see editor.ts) grows with the text up to 40% of the viewport, then scrolls */
+
 .composer-input {
   flex: none;
   min-width: 0;
-  max-height: 40vh;
-  max-height: 40dvh;
   padding: var(--space-2xs) 0;
-  border: 0;
-  background: transparent;
   color: var(--color-ink);
-  line-height: 1.4;
-  resize: none;
-  overflow-y: auto;
 }
 
-.composer-input:focus,
-.composer-input:focus-visible {
+.composer-input :focus-visible {
   outline: none;
 }
 
-.composer-input::placeholder {
+/* Its markdown looks like the sent message (.md); the markers stay, dimmed */
+
+.cm-md-mark {
   color: var(--color-muted);
+}
+
+.cm-md-strong {
+  font-weight: 700;
+}
+
+.cm-md-em {
+  font-style: italic;
+}
+
+.cm-md-strike {
+  text-decoration: line-through;
+}
+
+.cm-md-strike.cm-md-mark {
+  text-decoration: none;
+}
+
+.cm-md-heading {
+  font-size: var(--md-heading-size);
+  font-weight: 600;
+}
+
+.cm-md-link {
+  color: var(--color-accent-text);
+}
+
+.cm-md-code {
+  padding: 1px 0;
+  border-radius: var(--space-2xs);
+  background: var(--color-paper-3);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.composer-input .cm-line.cm-md-codeblock {
+  padding: 0 var(--space-sm);
+  border-inline: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+.composer-input .cm-line.cm-md-codeblock.cm-md-first {
+  padding-top: var(--space-2xs);
+  border-top: 1px solid var(--color-rule);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.composer-input .cm-line.cm-md-codeblock.cm-md-last {
+  padding-bottom: var(--space-2xs);
+  border-bottom: 1px solid var(--color-rule);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.composer-input .cm-line.cm-md-codeblock.cm-md-first.cm-md-last {
+  border-radius: var(--radius);
+}
+
+.cm-md-codeblock .cm-md-code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.composer-input .cm-line.cm-md-blockquote {
+  padding-left: var(--space-sm);
+  border-left: 2px solid var(--color-rule-strong);
+  color: var(--color-ink-2);
 }
 
 .composer-send {
