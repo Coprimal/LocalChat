@@ -1,0 +1,56 @@
+{
+  "name": "localchat",
+  "version": "0.1.0",
+  "description": "Chat with everyone on your Wi-Fi: one command hosts a LAN chat server with a web UI.",
+  "license": "MIT",
+  "author": "Coprimal (https://coprimal.dev)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Coprimal/LocalChat.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "bin": {
+    "localchat": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev:server": "node --disable-warning=ExperimentalWarning server/cli.ts",
+    "start": "node dist/cli.js",
+    "build": "vite build && esbuild server/cli.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/cli.js --banner:js='#!/usr/bin/env node'",
+    "typecheck": "tsc",
+    "test": "node --test --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"web/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "multicast-dns": "^7.2.5",
+    "qrcode-terminal": "^0.12.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/multicast-dns": "^7.2.4",
+    "@types/node": "^22.20.7",
+    "@types/qrcode-terminal": "^0.12.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "emoji-picker-element": "^1.30.0",
+    "emoji-picker-element-data": "^1.9.0",
+    "esbuild": "^0.28.2",
+    "markdown-it": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
