@@ -63,6 +63,29 @@ export type SearchHit = {
   // FTS5 snippet over the folded text (lowercase, no diacritics), hits wrapped in SNIP_START/SNIP_END.
   snippet: string;
 };
+/** A user as the admin page lists it: no password hash, plus counts. */
+export type AdminUser = {
+  id: number;
+  handle: string;
+  displayName: string;
+  avatar: string | null;
+  hasPassword: boolean;
+  createdAt: number;
+  /** Set while the handle is freed by a reset and not yet claimed again. */
+  freedAt: number | null;
+  devices: number;
+  lastSignIn: number | null;
+  messages: number;
+};
+/** A channel or group as the admin page lists it (DMs are not listed). */
+export type AdminConversation = {
+  id: number;
+  kind: 'channel' | 'group';
+  name: string;
+  createdAt: number;
+  members: number;
+  messages: number;
+};
 export type Db = ReturnType<typeof openDb>;
 
 export const HANDLE_RE = /^[a-z0-9_.-]{1,32}$/;
@@ -230,6 +253,14 @@ export function openDb(dataDir: string) {
       `SELECT id, handle, display_name AS displayName, avatar FROM users ORDER BY display_name COLLATE NOCASE`,
     ),
     insertUser: db.prepare(`INSERT INTO users (handle, display_name, created_at) VALUES (?, ?, ?)`),
+    adminUsers: db.prepare(
+      `SELECT u.id, u.handle, u.display_name AS displayName, u.avatar, u.password_hash IS NOT NULL AS hasPassword,
+         u.created_at AS createdAt, u.freed_at AS freedAt,
+         (SELECT count(*) FROM devices WHERE user_id = u.id) AS devices,
+         (SELECT max(created_at) FROM devices WHERE user_id = u.id) AS lastSignIn,
+         (SELECT count(*) FROM messages WHERE user_id = u.id AND deleted_at IS NULL) AS messages
+       FROM users u ORDER BY u.display_name COLLATE NOCASE, u.handle`,
+    ),
     setPassword: db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`),
     setDisplayName: db.prepare(`UPDATE users SET display_name = ? WHERE id = ?`),
     setAvatar: db.prepare(`UPDATE users SET avatar = ? WHERE id = ?`),
@@ -257,6 +288,30 @@ export function openDb(dataDir: string) {
        ORDER BY coalesce((SELECT max(id) FROM messages WHERE conversation_id = c.id), 0) DESC, c.id DESC`,
     ),
     convIdsOfUser: db.prepare(`SELECT conversation_id AS id FROM members WHERE user_id = ?`),
+    adminConvs: db.prepare(
+      `SELECT c.id, c.kind, c.name, c.created_at AS createdAt,
+         (SELECT count(*) FROM members WHERE conversation_id = c.id) AS members,
+         (SELECT count(*) FROM messages WHERE conversation_id = c.id AND deleted_at IS NULL) AS messages
+       FROM conversations c WHERE c.kind != 'dm' ORDER BY c.kind = 'group', c.name COLLATE NOCASE`,
+    ),
+    channelByName: db.prepare(`SELECT id FROM conversations WHERE kind = 'channel' AND name = ?`),
+    renameChannel: db.prepare(`UPDATE conversations SET name = ? WHERE id = ? AND kind = 'channel'`),
+    deleteConv: db.prepare(`DELETE FROM conversations WHERE id = ?`),
+    convAttachmentIds: db.prepare(`SELECT id FROM attachments WHERE conversation_id = ?`),
+    ftsDeleteConv: db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE conversation_id = ?)`),
+    // Every channel holds every user: a new user joins them all, a new channel gets everyone.
+    joinChannels: db.prepare(
+      `INSERT OR IGNORE INTO members (conversation_id, user_id, joined_at) SELECT id, ?, ? FROM conversations WHERE kind = 'channel'`,
+    ),
+    addEveryone: db.prepare(`INSERT OR IGNORE INTO members (conversation_id, user_id, joined_at) SELECT ?, id, ? FROM users`),
+    stats: db.prepare(
+      `SELECT (SELECT count(*) FROM users) AS users,
+         (SELECT count(*) FROM messages WHERE deleted_at IS NULL) AS messages,
+         (SELECT count(*) FROM conversations WHERE kind = 'channel') AS channels,
+         (SELECT count(*) FROM conversations WHERE kind = 'group') AS groups,
+         (SELECT count(*) FROM conversations WHERE kind = 'dm') AS dms,
+         (SELECT count(*) FROM attachments) AS files`,
+    ),
     // Inserts nothing when the user does not exist (no FK error).
     addMember: db.prepare(
       `INSERT OR IGNORE INTO members (conversation_id, user_id, joined_at) SELECT ?, id, ? FROM users WHERE id = ?`,
@@ -348,12 +403,12 @@ export function openDb(dataDir: string) {
     getUserByHandle: (handle: string) => q.userByHandle.get(handle) as User | undefined,
     getUserByToken: (token: string) => q.userByToken.get(sha256(token)) as User | undefined,
     listUsers: () => q.listUsers.all() as PublicUser[],
-    /** Creates the user and adds them to #general. Throws if the handle is taken. */
+    /** Creates the user and adds them to every channel. Throws if the handle is taken. */
     createUser: (handle: string, displayName: string): User =>
       tx(() => {
         const now = Date.now();
         const id = Number(q.insertUser.run(handle, displayName, now).lastInsertRowid);
-        q.addMember.run(generalId, now, id);
+        q.joinChannels.run(id, now);
         return getUser(id)!;
       }),
     setPasswordHash: (userId: number, hash: string) => run(q.setPassword, hash, userId) > 0,
@@ -363,6 +418,15 @@ export function openDb(dataDir: string) {
     avatarExists: (avatar: string) => q.avatarExists.get(avatar) !== undefined,
     createDevice,
     deleteDevice: (token: string) => run(q.deleteDevice, sha256(token)) > 0,
+    /** Signs the user out of every device. Returns how many devices were signed out. */
+    deleteUserDevices: (userId: number) => run(q.deleteUserDevices, userId),
+    listAdminUsers: () =>
+      (q.adminUsers.all() as (Omit<AdminUser, 'hasPassword'> & { hasPassword: number })[]).map((u) => ({
+        ...u,
+        hasPassword: u.hasPassword === 1,
+      })) as AdminUser[],
+    listAdminConversations: () => q.adminConvs.all() as AdminConversation[],
+    stats: () => q.stats.get() as { users: number; messages: number; channels: number; groups: number; dms: number; files: number },
     /** Clears the password and devices of the user and marks it claimable. False when the handle does not exist. */
     resetUser: (handle: string): boolean =>
       tx(() => {
@@ -409,6 +473,29 @@ export function openDb(dataDir: string) {
         q.addMember.run(id, now, userId);
         q.addMember.run(id, now, otherId);
         return getConversation(id);
+      }),
+    /** Creates a channel with every user in it. Undefined when a channel already has this name. */
+    createChannel: (name: string): Conversation | undefined =>
+      tx(() => {
+        if (q.channelByName.get(name)) return undefined;
+        const now = Date.now();
+        const id = Number(q.insertConv.run('channel', name, null, null, now).lastInsertRowid);
+        q.addEveryone.run(id, now);
+        return getConversation(id);
+      }),
+    /** False when it is not a channel or another channel has the name. */
+    renameChannel: (id: number, name: string): boolean =>
+      tx(() => {
+        const other = q.channelByName.get(name) as { id: number } | undefined;
+        if (other && other.id !== id) return false;
+        return run(q.renameChannel, name, id) > 0;
+      }),
+    /** Deletes a conversation with its messages. Returns the ids of its attachment files (to unlink), or undefined. */
+    deleteConversation: (id: number): string[] | undefined =>
+      tx(() => {
+        const files = (q.convAttachmentIds.all(id) as { id: string }[]).map((r) => r.id);
+        q.ftsDeleteConv.run(id);
+        return run(q.deleteConv, id) > 0 ? files : undefined;
       }),
     /** Returns the ids that were actually added (existing users not yet members). */
     addMembers: (conversationId: number, userIds: number[]): number[] =>

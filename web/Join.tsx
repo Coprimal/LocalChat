@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import logoUrl from '../assets/logo_512.png';
-import { ApiError, avatarUrl, forget, getKnown, HANDLE_RE, handleFromName, join, resume, type Me } from './api.ts';
+import { ApiError, avatarUrl, forget, getAdminLink, getKnown, HANDLE_RE, handleFromName, join, resume, type Me } from './api.ts';
 import { Avatar } from './Sidebar.tsx';
 
 type Field = 'name' | 'handle' | 'password' | 'known';
@@ -37,9 +37,15 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   const [opening, setOpening] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
 
+  // On the server machine only: a shortcut to the admin page.
+  const [adminLink, setAdminLink] = useState(false);
+
   useEffect(() => {
     getKnown()
       .then(setKnown)
+      .catch(() => {});
+    getAdminLink()
+      .then(setAdminLink)
       .catch(() => {});
   }, []);
 
@@ -113,6 +119,21 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
 
   return (
     <main className="join">
+      {adminLink && (
+        // The admin page opens only at localhost (not at the network address this page may have been opened with).
+        <a className="btn join-admin" href={`http://localhost${location.port ? `:${location.port}` : ''}/admin`}>
+          <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 2.5 3.5 5v4.6c0 4 2.8 7 6.5 7.9 3.7-.9 6.5-3.9 6.5-7.9V5L10 2.5Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Admin
+        </a>
+      )}
       <form className="join-card" onSubmit={submit} noValidate>
         <img className="join-logo" src={logoUrl} alt="" width={120} height={120} />
         <h1 className="join-title">LocalChat</h1>

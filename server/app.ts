@@ -10,6 +10,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { fastifyCookie } from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import { isLocal, registerAdmin } from './admin.ts';
 import { HANDLE_RE, handleFromName, openDb, type Db, type User } from './db.ts';
 
 export const COOKIE = 'lc_token';
@@ -62,8 +63,18 @@ export function authUser(db: Db, cookieHeader: string | undefined): User | undef
  * user: a user was created, claimed or renamed (the socket layer broadcasts it).
  * logout: this raw token was signed out; claim: a freed handle of this user id was claimed
  * (the socket layer disconnects the old sockets, so they stop receiving broadcasts).
+ * From the admin page: kick: the user was signed out everywhere (reset, sign out); conv: a channel was created or
+ * renamed; convRemoved: a conversation was deleted; message: a message was deleted.
  */
-export type AppEvents = { user: [User]; logout: [string]; claim: [number] };
+export type AppEvents = {
+  user: [User];
+  logout: [string];
+  claim: [number];
+  kick: [number];
+  conv: [number];
+  convRemoved: [number];
+  message: [number];
+};
 
 export const publicUser = (u: User) => ({
   id: u.id,
@@ -111,7 +122,21 @@ function contentDisposition(kind: 'inline' | 'attachment', name: string): string
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadMB: number }) {
+export function buildApp({
+  dataDir,
+  maxUploadMB,
+  baseDir = dataDir,
+  relocate,
+  relocateError,
+}: {
+  dataDir: string;
+  maxUploadMB: number;
+  /** The --data folder, when the data lives elsewhere (see storage.ts). */
+  baseDir?: string;
+  /** Moves the data to another folder and restarts there (the admin page's Storage). */
+  relocate?: (path: string) => void;
+  relocateError?: string;
+}) {
   const db = openDb(dataDir);
   const filesDir = join(dataDir, 'files');
   const avatarsDir = join(dataDir, 'avatars');
@@ -338,7 +363,7 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
   app.get<{ Params: { id: string } }>('/api/avatar/:id', async (req, reply) => {
     const { id } = req.params;
     const path = join(avatarsDir, id);
-    const allowed = userOf(req) || knownOf(req).some((k) => k.user.avatar === id);
+    const allowed = userOf(req) || knownOf(req).some((k) => k.user.avatar === id) || isLocal(req);
     if (!allowed || !AVATAR_ID_RE.test(id) || !db.avatarExists(id) || !existsSync(path)) {
       return reply.code(404).send({ error: 'not found' });
     }
@@ -433,6 +458,8 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
       .header('Content-Length', att.size)
       .send(createReadStream(path));
   });
+
+  registerAdmin(app, { db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, dropAvatar, relocate, relocateError });
 
   app.setNotFoundHandler((req, reply) => {
     const path = req.url.split('?')[0];

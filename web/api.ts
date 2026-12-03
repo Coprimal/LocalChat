@@ -21,7 +21,7 @@ export class ApiError extends Error {
 
 /* HTTP */
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
@@ -35,6 +35,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const getMe = () => request<Me>('GET', '/api/me');
+
+/** True on the machine that runs the server: the welcome screen then links to the admin page. */
+export const getAdminLink = () => request<{ show: boolean }>('GET', '/api/admin-link').then((r) => r.show);
 
 export const join = (input: { displayName: string; handle?: string; password?: string }) =>
   request<Me>('POST', '/api/join', input);

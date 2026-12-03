@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import logoUrl from '../assets/logo_512.png';
 import { ApiError, connectSocket, disconnectSocket, getMe, socket, type Me } from './api.ts';
@@ -6,6 +6,10 @@ import { App } from './App.tsx';
 import { clearDrafts } from './Composer.tsx';
 import { Join } from './Join.tsx';
 import './styles.css';
+
+// The admin page (local only) loads on its own: chat users never download it.
+const Admin = lazy(() => import('./Admin.tsx'));
+const isAdmin = location.pathname.replace(/\/+$/, '') === '/admin';
 
 type Session = { status: 'loading' } | { status: 'error' } | { status: 'out' } | { status: 'in'; me: Me };
 
@@ -78,6 +82,12 @@ function Root() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    {isAdmin ? (
+      <Suspense fallback={<Splash />}>
+        <Admin />
+      </Suspense>
+    ) : (
+      <Root />
+    )}
   </StrictMode>,
 );

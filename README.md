@@ -43,9 +43,21 @@ Then, on any device on the same network, open `http://localchat.local`, or the I
 
 `localchat reset-user <handle>` clears the password and devices of a handle, so it can be claimed again.
 
+## Admin page
+
+On the host machine, open `http://localhost/admin` (add the port if the server printed one). It opens only there: other devices, and the host itself through its network address, are refused.
+
+- Overview: counts, disk use, network URLs.
+- Users: rename, remove a photo, sign out everywhere (names with a password), reset a name.
+- Channels: create, rename and delete channels (everyone is in every channel). `#general` stays.
+- Messages: read and delete messages in channels and groups. Direct messages are not shown.
+- Storage: move the data to another folder, such as one that iCloud Drive, Google Drive, Dropbox or OneDrive syncs. LocalChat copies the data there, restarts on the same port, and remembers the folder in `location.json` inside `--data`.
+
 ## Data
 
-Messages, users and uploads live in `~/.localchat` (or the `--data` folder). Delete it to start over.
+Messages, users and uploads live in `~/.localchat` (or the `--data` folder), or in the folder picked on the admin page. Delete it to start over.
+
+In a synced folder, run only one LocalChat on it at a time, and keep the folder downloaded on the host. If the folder is missing at start (drive not mounted), LocalChat stops instead of starting empty.
 
 ## Notes
 

@@ -20,7 +20,8 @@ Hosts a chat server for everyone on this network.
 Options:
   --port <n>          Port (default: 80, else 8080, else any free port)
   --name <name>       mDNS name, served as http://<name>.local (default: localchat)
-  --data <dir>        Data folder (default: ~/.localchat)
+  --data <dir>        Data folder (default: ~/.localchat). The admin page can move
+                      the data elsewhere; this folder then remembers where
   --max-upload <MB>   Largest upload in MB (default: 50)
   -h, --help          Show this help
   -v, --version       Show the version
@@ -50,7 +51,7 @@ try {
   fail((err as Error).message);
 }
 const { values: opts, positionals } = parsed;
-const dataDir = resolve(opts.data);
+const baseDir = resolve(opts.data);
 
 if (opts.help) {
   console.log(HELP);
@@ -67,6 +68,8 @@ if (opts.help) {
 
 async function resetUser(handle: string | undefined) {
   if (!handle || positionals.length > 2) fail('Usage: localchat reset-user <handle> [--data <dir>]');
+  const { resolveDataDir } = await import('./storage.ts');
+  const dataDir = resolveDataDir(baseDir);
   if (!existsSync(join(dataDir, 'localchat.db'))) fail(`No LocalChat data in ${dataDir}.`);
   const { openDb } = await import('./db.ts');
   const db = openDb(dataDir);
@@ -94,10 +97,26 @@ async function serve() {
   const { buildApp } = await import('./app.ts');
   const { attachSocket } = await import('./socket.ts');
   const { lanAddresses, startMdns } = await import('./mdns.ts');
+  const { copyData, hasData, resolveDataDir, setDataDir } = await import('./storage.ts');
   const { default: qrcode } = await import('qrcode-terminal');
 
-  const { app, db, events } = buildApp({ dataDir, maxUploadMB });
-  attachSocket(app, db, events);
+  let dataDir = resolveDataDir(baseDir);
+  // A synced or external folder that is not there (drive not mounted, app signed out) must not start empty.
+  if (dataDir !== baseDir && !hasData(dataDir)) {
+    fail(
+      `The data folder ${dataDir} (set on the admin page) has no LocalChat data.\n` +
+        `Make it available again, or delete ${join(baseDir, 'location.json')} to use ${baseDir}.`,
+    );
+  }
+
+  // fail(): only when the old folder can't start again either.
+  const onRelocate = (to: string) => void relocate(to).catch((err) => fail(`LocalChat stopped: ${(err as Error).message}`));
+  const build = (relocateError?: string) => {
+    const built = buildApp({ dataDir, baseDir, maxUploadMB, relocate: onRelocate, relocateError });
+    attachSocket(built.app, built.db, built.events);
+    return built;
+  };
+  let { app, db } = build();
 
   // An explicit --port is strict; otherwise 80, then 8080, then any free port.
   const ports = portArg === undefined ? [80, 8080, 0] : [portArg];
@@ -115,11 +134,40 @@ async function serve() {
   const port = (app.server.address() as AddressInfo).port;
   const mdns = await startMdns(opts.name.toLowerCase());
 
+  // From the admin page: stop, copy the data unless the folder already has some, start again there, and only then
+  // remember it. On any failure the server starts again on the old folder, and the admin page shows why.
+  async function relocate(to: string) {
+    const from = dataDir;
+    await app.close();
+    db.close();
+    let next: ReturnType<typeof build> | undefined;
+    try {
+      if (!hasData(to)) await copyData(from, to);
+      dataDir = to;
+      next = build();
+      await next.app.listen({ port, host: '0.0.0.0' });
+      await setDataDir(baseDir, to);
+      ({ app, db } = next);
+      console.log(`\nData moved to ${to} (the copy in ${from} is kept; delete it when you no longer need it).`);
+    } catch (err) {
+      const error = `Could not move the data: ${(err as Error).message}`;
+      console.error(error);
+      if (next) {
+        await next.app.close().catch(() => {});
+        next.db.close();
+      }
+      dataDir = from;
+      ({ app, db } = build(error));
+      await app.listen({ port, host: '0.0.0.0' });
+    }
+  }
+
   const suffix = port === 80 ? '' : `:${port}`;
   const ipUrls = lanAddresses().map((a) => `http://${a.address}${suffix}`);
   console.log(`LocalChat is running. Open it on any device on this network:\n`);
   for (const url of [`http://${mdns.name}.local${suffix}`, ...ipUrls]) console.log(`  ${url}`);
-  console.log(`\nData: ${dataDir}`);
+  console.log(`\nAdmin (this machine only): http://localhost${suffix}/admin`);
+  console.log(`Data: ${dataDir}`);
   if (ipUrls[0]) qrcode.generate(ipUrls[0], { small: true });
 
   let stopping = false;

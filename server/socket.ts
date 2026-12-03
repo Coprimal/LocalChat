@@ -58,6 +58,8 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
   });
   events.on('claim', (userId) => io.in(userRoom(userId)).disconnectSockets(true));
 
+  events.on('kick', (userId) => io.in(userRoom(userId)).disconnectSockets(true));
+
   /** The conversation id when the user is a member, else refuses (same error as a missing one). */
   function requireMember(userId: number, conversationId: unknown): number {
     const cid = reqId(conversationId);
@@ -94,6 +96,16 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
     io.to(room(msg.conversationId)).emit('msg:updated', msg);
     return msg;
   };
+
+  events.on('conv', (conversationId) => {
+    const conv = db.getConversation(conversationId);
+    if (conv) publishConversation(conv);
+  });
+  events.on('convRemoved', (conversationId) => {
+    io.to(room(conversationId)).emit('conv:removed', { conversationId });
+    io.in(room(conversationId)).socketsLeave(room(conversationId));
+  });
+  events.on('message', (messageId) => messageUpdated(messageId));
 
   io.use((socket, next) => {
     const user = authUser(db, socket.handshake.headers.cookie);

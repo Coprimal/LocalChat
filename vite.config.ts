@@ -21,10 +21,12 @@ export default defineConfig({
     // never the dev database in .localchat-dev/ or the rest of the repo.
     fs: { strict: true, allow: [dir('./web'), dir('./assets'), dir('./node_modules')] },
     // Regex keys: a plain '/api' is a prefix match and would also send the module /api.ts to the server.
+    // xfwd: the server sees every request come from 127.0.0.1; X-Forwarded-For names the real client, so a phone
+    // on the LAN can't open the admin page (local only) through Vite.
     proxy: {
-      '^/api/': { target: api },
-      '^/files/': { target: api },
-      '/socket.io': { target: api, ws: true },
+      '^/api/': { target: api, xfwd: true },
+      '^/files/': { target: api, xfwd: true },
+      '/socket.io': { target: api, ws: true, xfwd: true },
     },
   },
   build: {
