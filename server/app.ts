@@ -115,12 +115,14 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
   const body = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
   const unauthorized = (reply: FastifyReply) => reply.code(401).send({ error: 'unauthorized' });
 
-  // Password attempts per user id: after MAX_FAILS wrong ones in a row, locked for LOCK_MS, doubling per further failure.
-  const failures = new Map<number, { count: number; until: number }>();
+  // Password attempts per user and client IP (so another device can't lock the owner out): after MAX_FAILS wrong
+  // ones in a row, locked for LOCK_MS, doubling per further failure.
+  const failures = new Map<string, { count: number; until: number }>();
 
   /** Checks the user's password, or sends 429 while locked / 401 when wrong. True when it matches. */
   async function verifyPassword(reply: FastifyReply, user: User, password: string): Promise<boolean> {
-    const f = failures.get(user.id) ?? { count: 0, until: 0 };
+    const key = `${user.id}|${reply.request.ip}`;
+    const f = failures.get(key) ?? { count: 0, until: 0 };
     if (f.until > Date.now()) {
       reply.code(429).send({ error: 'too many attempts', retryAfter: Math.ceil((f.until - Date.now()) / 1000) });
       return false;
@@ -128,9 +130,9 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
     // Count before the await, so parallel attempts cannot all pass the lock check.
     f.count++;
     if (f.count >= MAX_FAILS) f.until = Date.now() + Math.min(LOCK_MS * 2 ** (f.count - MAX_FAILS), MAX_LOCK_MS);
-    failures.set(user.id, f);
+    failures.set(key, f);
     if (await checkPassword(password, user.passwordHash ?? '')) {
-      failures.delete(user.id);
+      failures.delete(key);
       return true;
     }
     reply.code(401).send({ error: 'wrong password' });
