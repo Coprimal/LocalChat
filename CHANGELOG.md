@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.1 (2026-12-03)
+
+- Maintenance release: the first one published from GitHub Actions with npm trusted publishing. No changes to the CLI.
+
 ## v1.0.0 (2026-12-03)
 
 - Chat in groups and direct messages with everyone on the same network, from one `npx @coprimal/localchat` host.
