@@ -3,6 +3,7 @@ import logoUrl from '../assets/logo_512.png';
 import {
   ApiError,
   avatarUrl,
+  copyText,
   getAdminLink,
   getMe,
   logout,
@@ -18,7 +19,7 @@ import {
 import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
-import { canNotify } from './notify.ts';
+import { canNotify, flagsPage } from './notify.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
@@ -350,9 +351,52 @@ function PasswordDialog({
   );
 }
 
+/** One value to paste elsewhere, with its Copy button. */
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="copy-field">
+      <input className="input" value={value} readOnly aria-label={label} onFocus={(e) => e.currentTarget.select()} />
+      <button className="btn" type="button" onClick={() => setCopied(copyText(value))}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </span>
+  );
+}
+
+/** Plain HTTP blocks notifications: how to make Chrome or Edge treat this address as secure. */
+function NotificationsGuide({ flags, onClose }: { flags: string; onClose: () => void }) {
+  return (
+    <Modal title="Turn on notifications" onClose={onClose}>
+      <p className="modal-text">
+        This page comes over plain HTTP, so the browser blocks notifications. Your browser can treat this address as
+        secure:
+      </p>
+      <ol className="guide-steps">
+        <li>
+          Open this page in a new tab:
+          <CopyField label="Flags page" value={flags} />
+        </li>
+        <li>
+          Set <strong>Insecure origins treated as secure</strong> to Enabled, and enter this address in its box:
+          <CopyField label="This address" value={location.origin} />
+        </li>
+        <li>
+          Click <strong>Relaunch</strong>, then choose <strong>Turn on notifications</strong> in this menu again.
+        </li>
+      </ol>
+      <div className="modal-actions">
+        <button className="btn btn-primary" type="button" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /* Current user menu */
 
-type MenuDialog = 'name' | 'photo' | 'password' | 'logout' | null;
+type MenuDialog = 'name' | 'photo' | 'password' | 'logout' | 'notifications' | null;
 
 function UserMenu({
   me,
@@ -459,6 +503,11 @@ function UserMenu({
               Turn on notifications
             </button>
           )}
+          {flagsPage && (
+            <button className="menu-item" type="button" role="menuitem" onClick={() => pick('notifications')}>
+              Turn on notifications…
+            </button>
+          )}
           {adminLink && (
             // In a new tab, at localhost: the admin page opens only there (not at the network address of this page).
             <a
@@ -490,6 +539,7 @@ function UserMenu({
       {dialog === 'name' && <NameDialog me={me} onDone={done} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'photo' && <PhotoDialog me={me} onDone={done} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'password' && <PasswordDialog me={me} onDone={done} onRefresh={onMeChange} onClose={close} onSignedOut={onSignedOut} />}
+      {dialog === 'notifications' && flagsPage && <NotificationsGuide flags={flagsPage} onClose={close} />}
       {dialog === 'logout' && (
         <Modal title="Log out?" onClose={close}>
           <p className="modal-text">

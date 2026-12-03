@@ -1138,6 +1138,30 @@ a.menu-item {
   margin-top: var(--space-2xs);
 }
 
+/* Notifications guide */
+
+.guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding-left: 1.25em;
+  color: var(--color-ink-2);
+}
+
+.copy-field {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
+}
+
+.copy-field .input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
 /* Profile photo dialog */
 
 .photo-edit {
