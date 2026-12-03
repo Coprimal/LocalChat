@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { avatarUrl, emit, off, on, socket, type Conversation, type Me, type Message, type PublicUser } from './api.ts';
 import { Composer, IS_MAC, keyLabel, type ComposeAction, type ComposerHandle } from './Composer.tsx';
 import { ConversationDialog, type DialogRequest } from './Dialogs.tsx';
+import { plainText } from './markdown.ts';
 import { MessageList, type JumpTarget } from './MessageList.tsx';
+import { notifyMessage, watchSeen } from './notify.ts';
 import { Panel, type PanelTab } from './Panel.tsx';
 import { Avatar, conversationTitle, dmPartner, Sidebar } from './Sidebar.tsx';
 
@@ -73,6 +75,13 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
   const inFlight = useRef(new Set<number>());
   // msg:new that arrive while a history request is pending (e.g. in the same polling payload as its ack).
   const early = useRef(new Map<number, Message[]>());
+  // What a notification needs from the latest render: the socket handlers below are set up once.
+  const latest = useRef({ users, conversations, select });
+  useEffect(() => {
+    latest.current = { users, conversations, select };
+  });
+
+  useEffect(watchSeen, []);
 
   // Users and conversations: loaded on every (re)connect, then kept live by server events.
   useEffect(() => {
@@ -113,6 +122,15 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
       });
     };
     const onNewMessage = (m: Message) => {
+      if (m.userId !== initialMe.id) {
+        const { users, conversations } = latest.current;
+        const sender = users.get(m.userId)?.displayName ?? 'Someone';
+        const conv = conversations?.find((c) => c.id === m.conversationId);
+        const title = !conv || conv.kind === 'dm' ? sender : `${sender} in ${conversationTitle(conv, initialMe.id, users)}`;
+        notifyMessage(title, plainText(m.body) || 'Sent an attachment', m.conversationId, () =>
+          latest.current.select(m.conversationId),
+        );
+      }
       setConversations(
         (prev) =>
           prev &&

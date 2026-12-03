@@ -18,6 +18,7 @@ import {
 import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
+import { canNotify } from './notify.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
@@ -367,6 +368,8 @@ function UserMenu({
   const [leaving, setLeaving] = useState(false);
   // On the server machine only: a shortcut to the admin page.
   const [adminLink, setAdminLink] = useState(false);
+  // Asked once, from a click (browsers refuse to ask otherwise); the item goes once answered.
+  const [permission, setPermission] = useState(() => (canNotify ? Notification.permission : 'denied'));
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -443,6 +446,19 @@ function UserMenu({
           <button className="menu-item" type="button" role="menuitem" onClick={() => pick('password')}>
             {me.hasPassword ? 'Change password' : 'Set a password'}
           </button>
+          {permission === 'default' && (
+            <button
+              className="menu-item"
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                Notification.requestPermission().then(setPermission, () => {});
+              }}
+            >
+              Turn on notifications
+            </button>
+          )}
           {adminLink && (
             // In a new tab, at localhost: the admin page opens only there (not at the network address of this page).
             <a
