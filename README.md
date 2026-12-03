@@ -55,7 +55,16 @@ Messages, users and uploads live in `~/.localchat` (or the `--data` folder). Del
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Requires Node 22.18+ and pnpm.
+
+```sh
+pnpm install
+pnpm dev           # open http://localhost:5173: web/ hot-reloads, server/ restarts on save
+pnpm test          # tests
+pnpm build && pnpm start   # run the production build
+```
+
+Dev data lives in `.localchat-dev/`, apart from `~/.localchat`. Release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
