@@ -6,12 +6,15 @@ Needs Node 22.18 or later and pnpm (the version in `packageManager` of `package.
 
 ```sh
 pnpm install       # install dependencies
-pnpm dev:server    # run the server from server/cli.ts (serves the last build of the web UI in dist/web)
+pnpm dev           # dev mode: open http://localhost:5173 (web/ hot-reloads, server/ restarts on save)
+pnpm dev:server    # only the dev server on port 3000 (serves the last build of the web UI in dist/web)
 pnpm build         # build the web UI into dist/web and the CLI into dist/cli.js
 pnpm start         # run the built CLI (node dist/cli.js)
 pnpm test          # run the tests
 pnpm typecheck     # type-check server and web
 ```
+
+Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and announces `localchat-dev.local`, so it never touches `~/.localchat`. Other devices on the network open `http://<your IP>:5173`.
 
 `pnpm check:package` checks what `npm publish` would upload (run `pnpm build` first).
 
