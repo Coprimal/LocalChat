@@ -663,7 +663,7 @@ export function Composer({
                 >
                   ✕
                 </button>
-                {p.status === 'uploading' && <span className="file-chip-bar" style={{ width: `${p.progress * 100}%` }} />}
+                {p.status === 'uploading' && <span className="file-chip-bar" style={{ transform: `scaleX(${p.progress})` }} />}
               </div>
             ))}
           </div>

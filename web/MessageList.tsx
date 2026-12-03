@@ -485,7 +485,19 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
         )}
 
         {m.pinnedAt != null && !deleted && (
-          <div className="msg-pinned">📌 Pinned by {nameOf(users, m.pinnedBy)}</div>
+          <div className="msg-pinned">
+            <svg width="12" height="12" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Pinned by {nameOf(users, m.pinnedBy)}
+          </div>
         )}
 
         {reply && !deleted && (

@@ -19,13 +19,14 @@ import { plainText } from './markdown.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
-const AVATAR_COLORS = ['#f7931e', '#2f80ed', '#27ae60', '#9b51e0', '#eb5757', '#00a3a3', '#d9480f', '#5c6ac4'];
+/** The avatar tones in styles.css (--avatar-1 to --avatar-8), each re-derived for dark mode. */
+const AVATAR_TONES = 8;
 
 /** A stable colour per user, from a hash of its handle (or any key). */
 export function avatarColor(key: string): string {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
-  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+  return `var(--avatar-${(Math.abs(h) % AVATAR_TONES) + 1})`;
 }
 
 /** Up to two initials: first letters of the first two words. */
@@ -34,7 +35,8 @@ export function initials(name: string): string {
   return words
     .slice(0, 2)
     .map((w) => [...w][0])
-    .join('');
+    .join('')
+    .toUpperCase();
 }
 
 /** The picture at `src` when set (an avatarUrl or a local preview), else coloured initials. */
