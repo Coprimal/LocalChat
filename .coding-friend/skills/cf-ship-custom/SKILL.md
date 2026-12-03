@@ -28,7 +28,7 @@ If `On npm` says `(not published)`, the npm package does not exist yet, so the w
 
 ```
 npm login
-pnpm build && npm publish --access public      # name taken? rename to @coprimal/localchat
+pnpm build && npm publish --access public
 npmjs.com → package → Settings → Trusted Publisher → GitHub Actions:
   Coprimal / LocalChat / publish.yml, then "Require 2FA and disallow tokens"
 ```
@@ -53,7 +53,7 @@ Add a section at the top, right under `# Changelog`: `## v{version} ({today})`, 
 
 - One short line per user-visible change, **net vs the previous release** (compare the last tag with HEAD): a thing added then removed within the version is not listed; a thing added then changed is listed once in its final form.
 - Leave out internal-only commits (refactors, tests, CI, dev tooling) unless users notice them.
-- Backticks for commands, flags and file names (`npx localchat`, `--port`, `~/.localchat`).
+- Backticks for commands, flags and file names (`npx @coprimal/localchat`, `--port`, `~/.localchat`).
 - Commit links: `([#abc1234](https://github.com/Coprimal/LocalChat/commit/abc1234))`.
 - Never use guillemets « »; use straight double quotes.
 
@@ -113,7 +113,7 @@ Released LocalChat v{version}
   Not released  → {uncommitted files left untouched, or "none"}
 
 Check: https://github.com/Coprimal/LocalChat/actions
-Then:  npm view localchat version   ·   npx localchat@latest --help
+Then:  npm view @coprimal/localchat version   ·   npx @coprimal/localchat@latest --help
 ```
 
 **NO CONFIRMATIONS:** do not ask about the bump level, the commit, the push or the tag. Decide and run. The one stop is Step B2 (first publish is manual).

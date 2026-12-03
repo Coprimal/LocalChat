@@ -8,7 +8,7 @@ Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Node 22.18+](https://img.shields.io/badge/node-%E2%89%A522.18-green)
-[![npm](https://img.shields.io/npm/v/localchat)](https://www.npmjs.com/package/localchat)
+[![npm](https://img.shields.io/npm/v/@coprimal/localchat)](https://www.npmjs.com/package/@coprimal/localchat)
 
 </div>
 
@@ -27,7 +27,7 @@ Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else
 On the host machine (Node 22.18 or later):
 
 ```sh
-npx localchat
+npx @coprimal/localchat
 ```
 
 Then, on any device on the same network, open `http://localchat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.

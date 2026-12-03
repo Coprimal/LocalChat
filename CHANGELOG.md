@@ -1,8 +1,8 @@
 # Changelog
 
-## v0.1.0 (2026-12-03)
+## v1.0.0 (2026-12-03)
 
-- Chat in groups and direct messages with everyone on the same network, from one `npx localchat` host.
+- Chat in groups and direct messages with everyone on the same network, from one `npx @coprimal/localchat` host.
 - Markdown messages, with a Copy button on each message.
 - Replies, @mentions, reactions, pins, and editing or deleting your own messages.
 - File and image attachments (paste, drop or pick).
