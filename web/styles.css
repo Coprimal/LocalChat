@@ -91,6 +91,8 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms;
   --dur-short: 220ms;
+  /* Exits run faster than entrances; keep EXIT_MS in motion.ts at least this long. */
+  --dur-exit: 150ms;
 
   --z-raised: 2;
   --z-pill: 3;
@@ -301,7 +303,8 @@ pre {
   transition:
     background-color var(--dur-micro) var(--ease-out),
     border-color var(--dur-micro) var(--ease-out),
-    color var(--dur-micro) var(--ease-out);
+    color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -2181,6 +2184,7 @@ select {
 .lightbox-img.loading {
   position: absolute;
   opacity: 0;
+  transform: scale(0.96);
 }
 
 .lightbox-spinner {
@@ -2213,7 +2217,8 @@ select {
   cursor: pointer;
   transition:
     background-color var(--dur-micro) var(--ease-out),
-    border-color var(--dur-micro) var(--ease-out);
+    border-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 /* A 44 px hit target around the 28 px chip */
@@ -2264,7 +2269,11 @@ select {
   background: var(--color-surface);
   box-shadow: var(--shadow-pop);
   opacity: 0;
+  transform: translateY(2px);
   pointer-events: none;
+  transition:
+    opacity var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 .msg-first .msg-actions {
@@ -2274,6 +2283,7 @@ select {
 @media (hover: hover) {
   .msg:hover .msg-actions {
     opacity: 1;
+    transform: none;
     pointer-events: auto;
   }
 }
@@ -2281,6 +2291,7 @@ select {
 .msg:has(.msg-actions :focus-visible) .msg-actions,
 .msg-active .msg-actions {
   opacity: 1;
+  transform: none;
   pointer-events: auto;
 }
 
@@ -2297,7 +2308,8 @@ select {
   cursor: pointer;
   transition:
     background-color var(--dur-micro) var(--ease-out),
-    color var(--dur-micro) var(--ease-out);
+    color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 .tool-btn:hover:not(:disabled) {
@@ -2418,14 +2430,6 @@ select {
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
-  animation: toast-in var(--dur-micro) var(--ease-out);
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
 }
 
 /* Composer */
@@ -3297,12 +3301,226 @@ emoji-picker {
   }
 }
 
+/* Motion. Entrances start from @starting-style; exits play on a static copy with .is-leaving (motion.ts).
+   Only opacity and transform move. Reduced motion keeps the fades and drops the movement (below). */
+
+/* Dialogs: fade and settle from 96 %, centred (they aren't anchored to a trigger) */
+
+.modal-backdrop {
+  transition: opacity var(--dur-short) var(--ease-out);
+}
+
+.modal {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+/* Image viewer: the backdrop fades, the bar drops in, the image settles once it has loaded */
+
+.lightbox {
+  transition: opacity var(--dur-short) var(--ease-out);
+}
+
+.lightbox-bar,
+.lightbox-img {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+/* Popovers grow from their trigger */
+
+.popover,
+.emoji-popover,
+.msg-react-picker {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+.user-popover {
+  transform-origin: top right;
+}
+
+.msg-react-picker {
+  transform-origin: right center;
+}
+
+/* Typed into: as fast as the hover toolbar */
+.mention-list {
+  transform-origin: bottom left;
+  transition:
+    opacity var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.toast {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+/* Side panel slides in from the right; a conversation's messages fade in when it opens */
+
+.panel {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+.pane-body {
+  transition: opacity var(--dur-micro) var(--ease-out);
+}
+
+/* A message that arrives while the conversation is open rises into place */
+
+.msg-enter {
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+/* Composer: the reply/edit bar, file chips and the phones' formatting row */
+
+.composer-bar,
+.file-chip,
+.composer-format {
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+@starting-style {
+  .modal-backdrop,
+  .lightbox,
+  .pane-body {
+    opacity: 0;
+  }
+
+  .modal,
+  .popover,
+  .emoji-popover,
+  .msg-react-picker,
+  .mention-list,
+  .file-chip {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .lightbox-bar {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  .toast {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+
+  .panel {
+    opacity: 0;
+    transform: translateX(var(--space-md));
+  }
+
+  .msg-enter,
+  .composer-bar,
+  .composer.format-open .composer-format {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  /* Phones: sheets come up from the bottom edge, the panel from the right edge */
+  .emoji-popover.sheet {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+}
+
+@media (max-width: 767.98px) {
+  @starting-style {
+    .panel {
+      opacity: 1;
+      transform: translateX(100%);
+    }
+  }
+
+  .panel.is-leaving {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+}
+
+/* Exits: the way they came, faster */
+
+.is-leaving,
+.is-leaving .modal,
+.is-leaving .lightbox-img {
+  transition-duration: var(--dur-exit);
+}
+
+.is-cloning,
+.is-leaving {
+  pointer-events: none;
+}
+
+.is-cloning,
+.is-cloning * {
+  transition: none !important;
+}
+
+.modal-backdrop.is-leaving,
+.lightbox.is-leaving {
+  opacity: 0;
+}
+
+.is-leaving .modal,
+.is-leaving .lightbox-img,
+.popover.is-leaving {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
+
+.panel.is-leaving {
+  opacity: 0;
+  transform: translateX(var(--space-md));
+}
+
+/* Press: buttons give a little under the pointer */
+
+.btn:active:not(:disabled),
+.tool-btn:active:not(:disabled),
+.reaction:active {
+  transform: scale(0.97);
+}
+
+.quick-emoji {
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quick-emoji:hover {
+    transform: scale(1.15);
+  }
+}
+
+.quick-emoji:active {
+  transform: scale(0.92);
+}
+
 /* Reduced motion: no slides, shimmer or flashes; the spinner still turns, slower */
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton,
-  .msg-flash,
-  .toast {
+  .msg-flash {
     animation: none;
   }
 
@@ -3316,5 +3534,50 @@ emoji-picker {
   .app:not(.pane-open) .pane,
   .file-chip-bar {
     transition: none;
+  }
+
+  /* Fades stay; nothing slides, grows or gives. */
+  .modal,
+  .lightbox-bar,
+  .lightbox-img,
+  .popover,
+  .emoji-popover,
+  .msg-react-picker,
+  .mention-list,
+  .msg-actions,
+  .toast,
+  .panel,
+  .composer-bar,
+  .file-chip,
+  .composer-format {
+    transition-property: opacity;
+  }
+
+  .msg-enter {
+    transition-property: background-color, opacity;
+  }
+
+  .btn,
+  .tool-btn,
+  .reaction,
+  .quick-emoji {
+    transition-property: background-color, border-color, color;
+  }
+
+  .btn:active:not(:disabled),
+  .tool-btn:active:not(:disabled),
+  .reaction:active,
+  .quick-emoji:hover,
+  .quick-emoji:active,
+  .msg-actions,
+  .is-leaving .modal,
+  .is-leaving .lightbox-img,
+  .popover.is-leaving,
+  .panel.is-leaving {
+    transform: none;
+  }
+
+  .toast.is-leaving {
+    transform: translateX(-50%);
   }
 }

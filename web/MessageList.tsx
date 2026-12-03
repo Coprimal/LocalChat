@@ -13,6 +13,7 @@ import type { History } from './App.tsx';
 import { EmojiPopover } from './Composer.tsx';
 import { Modal } from './Dialogs.tsx';
 import { plainText, renderMarkdown } from './markdown.ts';
+import { exitAnimated } from './motion.ts';
 import { Avatar } from './Sidebar.tsx';
 
 /** A message to scroll to and highlight; a new nonce scrolls again to the same message. */
@@ -73,6 +74,9 @@ function dayLabel(ms: number): string {
 
 export function MessageList({ history, me, users, handles, target, onLoadOlder, onJump, onLatest, onReply, onEdit }: Props) {
   const { messages, hasMore, hasNewer } = history;
+  // Messages newer than the first ones shown arrived while the list was open: they animate in.
+  const liveAfter = useRef<number | null>(null);
+  if (liveAfter.current == null && messages.length > 0) liveAfter.current = messages[messages.length - 1].id;
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   // Was the list scrolled to the bottom before the last change? Updated on scroll only.
@@ -315,6 +319,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
         active={activeId === m.id}
         picker={pickerId === m.id}
         flash={flashId === m.id}
+        enter={liveAfter.current != null && m.id > liveAfter.current}
         actions={actions}
       />,
     );
@@ -364,7 +369,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
       )}
 
       {toast && (
-        <div className="toast" role="status" key={toast.key}>
+        <div className="toast" role="status" key={toast.key} ref={exitAnimated}>
           {toast.text}
         </div>
       )}
@@ -434,13 +439,15 @@ type RowProps = {
   active: boolean;
   picker: boolean;
   flash: boolean;
+  /** Arrived while the list was open (styles.css: .msg-enter). */
+  enter: boolean;
   actions: RowActions;
 };
 
 const nameOf = (users: Map<number, PublicUser>, id: number | null) =>
   (id != null && users.get(id)?.displayName) || 'Unknown';
 
-function Row({ m, first, me, users, handles, original, active, picker, flash, actions }: RowProps) {
+function Row({ m, first, me, users, handles, original, active, picker, flash, enter, actions }: RowProps) {
   const deleted = m.deletedAt != null;
   const mine = m.userId === me.id;
   const author = users.get(m.userId);
@@ -462,6 +469,7 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
     deleted && 'msg-is-deleted',
     (active || picker) && 'msg-active',
     flash && 'msg-flash',
+    enter && 'msg-enter',
   ]
     .filter(Boolean)
     .join(' ');
@@ -660,6 +668,7 @@ function ImageViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void })
   return (
     <div
       className="lightbox"
+      ref={exitAnimated}
       role="dialog"
       aria-modal="true"
       aria-label={a.name}

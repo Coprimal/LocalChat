@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { avatarUrl, emit, type Conversation, type PublicUser } from './api.ts';
+import { exitAnimated } from './motion.ts';
 import { Avatar, conversationTitle } from './Sidebar.tsx';
 
 /* Generic in-app modal: Esc and a backdrop click close it; the first field gets the focus on open. */
@@ -31,7 +32,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, []);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-backdrop" ref={exitAnimated} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <h2 className="modal-title">{title}</h2>
         {children}

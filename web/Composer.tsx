@@ -809,8 +809,10 @@ export function EmojiPopover({
     const w = Math.min(POPOVER_W, vw - 16);
     const h = Math.min(POPOVER_H, vh - 16);
     const left = Math.min(Math.max(8, anchor.right - w), vw - w - 8);
-    const top = anchor.top - h - 8 >= 8 ? anchor.top - h - 8 : Math.max(8, Math.min(anchor.bottom + 8, vh - h - 8));
-    setPos({ left, top, width: w, height: h });
+    const above = anchor.top - h - 8 >= 8;
+    const top = above ? anchor.top - h - 8 : Math.max(8, Math.min(anchor.bottom + 8, vh - h - 8));
+    // It grows out of the corner next to the button.
+    setPos({ left, top, width: w, height: h, transformOrigin: above ? 'bottom right' : 'top right' });
   }, [anchor]);
 
   return createPortal(

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { avatarUrl, emit, off, on, socket, type Conversation, type Message, type PublicUser, type SearchHit } from './api.ts';
 import { fold } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
+import { exitAnimated } from './motion.ts';
 import { Avatar, conversationTitle } from './Sidebar.tsx';
 
 export type PanelTab = 'pins' | 'search' | 'members';
@@ -56,6 +57,15 @@ export function Panel({
   onOpenDm,
 }: Props) {
   const ref = useRef<HTMLElement>(null);
+  // Also fades the panel out when it closes.
+  const setRef = useCallback((el: HTMLElement | null) => {
+    ref.current = el;
+    const leave = exitAnimated(el);
+    return () => {
+      ref.current = null;
+      leave?.();
+    };
+  }, []);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -63,7 +73,7 @@ export function Panel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
-      if (document.querySelector('.modal-backdrop')) return;
+      if (document.querySelector('.modal-backdrop:not(.is-leaving)')) return;
       const t = e.target as Node | null;
       if (t === document.body || t === document.documentElement || ref.current?.contains(t)) closeRef.current();
     };
@@ -72,7 +82,7 @@ export function Panel({
   }, []);
 
   return (
-    <aside className="panel" aria-label="Details" ref={ref}>
+    <aside className="panel" aria-label="Details" ref={setRef}>
       <header className="panel-header">
         <button className="btn btn-icon panel-back" type="button" onClick={onClose} aria-label="Close panel">
           <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">

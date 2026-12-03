@@ -16,6 +16,7 @@ import {
 } from './api.ts';
 import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
+import { exitAnimated } from './motion.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
@@ -416,7 +417,7 @@ function UserMenu({
       </button>
 
       {open && (
-        <div className="popover user-popover" role="menu">
+        <div className="popover user-popover" role="menu" ref={exitAnimated}>
           <div className="user-popover-head">
             <Avatar name={me.displayName} colorKey={me.handle} src={avatarUrl(me.avatar)} />
             <div className="user-popover-names">
