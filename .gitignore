@@ -1,0 +1,6 @@
+docs/**
+!.coding-friend/skills/
+.DS_Store
+node_modules/
+dist/
+*.tgz
