@@ -20,9 +20,10 @@ export default defineConfig({
     // The dev server is open to the LAN (for phones): serve only what the UI needs,
     // never the dev database in .localchat-dev/ or the rest of the repo.
     fs: { strict: true, allow: [dir('./web'), dir('./assets'), dir('./node_modules')] },
+    // Regex keys: a plain '/api' is a prefix match and would also send the module /api.ts to the server.
     proxy: {
-      '/api': { target: api },
-      '/files': { target: api },
+      '^/api/': { target: api },
+      '^/files/': { target: api },
       '/socket.io': { target: api, ws: true },
     },
   },
