@@ -102,6 +102,15 @@ gh run list --repo Coprimal/LocalChat --workflow=publish.yml --limit 3
 
 If the tag is missing or no `publish.yml` run appeared, report it; do not re-push silently.
 
+Then wait for that run and check that its last step started the coprimal.dev deploy (the tool's card there shows the latest release):
+
+```bash
+gh run watch <run id> --repo Coprimal/LocalChat --exit-status
+gh run list --repo Coprimal/coprimal.dev --workflow=pages.yml --event workflow_dispatch --limit 1
+```
+
+If the run failed, or no coprimal.dev run started after it, report it (an empty `GH_TOKEN` in step "Redeploy coprimal.dev" means the org secret `COPRIMAL_SITE_DEPLOY_TOKEN` is missing).
+
 ### Step B7: Print the summary
 
 ```
@@ -109,7 +118,7 @@ Released LocalChat v{version}
   package.json  → {version}  (bumped from {old} | already bumped | first release)
   CHANGELOG.md  → ## v{version} ({date})
   commit        → chore(release): v{version}  ({hash}, pushed to main)
-  tag           → v{version} pushed → publish.yml: npm publish --provenance + GitHub Release
+  tag           → v{version} pushed → publish.yml: npm publish --provenance + GitHub Release + coprimal.dev redeploy
   Not released  → {uncommitted files left untouched, or "none"}
 
 Check: https://github.com/Coprimal/LocalChat/actions

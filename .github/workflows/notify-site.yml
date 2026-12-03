@@ -7,17 +7,13 @@ name: Update coprimal.dev
 on:
   release:
     types: [released]
-  # A release created in Actions with GITHUB_TOKEN starts no "release" workflow, so follow those workflows too.
-  workflow_run:
-    workflows: ["Publish to npm"]
-    types: [completed]
+  # Releases created by publish.yml start no "release" workflow: that workflow redeploys coprimal.dev itself.
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   deploy-site:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Start the coprimal.dev deploy

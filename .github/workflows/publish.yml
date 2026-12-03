@@ -122,3 +122,10 @@ jobs:
           gh release create "$TAG" \
             --title "$TAG" \
             --notes-file /tmp/release-body.md
+
+      # A release created with GITHUB_TOKEN starts no "release" workflow, so notify-site.yml does not run for it:
+      # start the coprimal.dev deploy here, so this tool's card there shows the new version.
+      - name: Redeploy coprimal.dev
+        env:
+          GH_TOKEN: ${{ secrets.COPRIMAL_SITE_DEPLOY_TOKEN }}
+        run: gh workflow run pages.yml --repo Coprimal/coprimal.dev --ref main
