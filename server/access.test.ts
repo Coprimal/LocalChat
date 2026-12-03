@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
 import { buildApp } from './app.ts';
+import { SNIP_END, SNIP_START } from './db.ts';
 import { attachSocket } from './socket.ts';
 
 type Client = { id: number; cookie: string; socket: Socket };
@@ -94,6 +95,27 @@ test("search covers only the caller's conversations and folds đ", async () => {
     [msg.id],
   );
   assert.deepEqual(await ok(eve, 'search', { q: 'duong' }), []);
+});
+
+test('search tolerates typos, after the exact matches, in the caller\'s conversations only', async () => {
+  const exact = await ok(alice, 'msg:send', { conversationId: groupId, body: 'Quarterly meeting moved' });
+  const typo = await ok(alice, 'msg:send', { conversationId: groupId, body: 'Notes from the meetnig, attached' });
+  const ids = async (c: Client, q: string) => (await ok(c, 'search', { q })).map((h: { id: number }) => h.id);
+
+  // Exact first even though the typo is newer; a swap of two letters is one typo.
+  assert.deepEqual(await ids(alice, 'meeting'), [exact.id, typo.id]);
+  assert.deepEqual(await ids(alice, 'meetnig'), [typo.id, exact.id]);
+  assert.deepEqual(await ids(alice, 'quartrly meetign'), [exact.id]);
+  const [hit] = (await ok(alice, 'search', { q: 'meeting' })).filter((h: { id: number }) => h.id === typo.id);
+  assert.ok(hit.snippet.includes(`${SNIP_START}meetnig${SNIP_END}`));
+  assert.deepEqual(await ids(eve, 'meetign'), []);
+
+  // Words of 3 letters or fewer take no typo.
+  const cat = await ok(alice, 'msg:send', { conversationId: groupId, body: 'the cat' });
+  assert.ok(!(await ids(alice, 'cot')).includes(cat.id));
+
+  await ok(alice, 'msg:delete', { messageId: typo.id });
+  assert.deepEqual(await ids(alice, 'meeting'), [exact.id]);
 });
 
 test("a member cannot edit or delete another member's message", async () => {

@@ -8,6 +8,6 @@
 - File and image attachments (paste, drop or pick).
 - Emoji picker that works offline.
 - Typing indicators.
-- Full-text search, including Vietnamese typed without accents.
+- Full-text search that tolerates typos, including Vietnamese typed without accents.
 - Served as `http://localchat.local` over mDNS, with the IP URL and a QR code printed at start.
 - Optional passwords per handle; `localchat reset-user <handle>` clears one.

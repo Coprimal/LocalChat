@@ -62,7 +62,7 @@ export type SearchHit = {
   userId: number;
   createdAt: number;
   body: string;
-  // FTS5 snippet over the folded text (lowercase, no diacritics), hits wrapped in SNIP_START/SNIP_END.
+  // FTS5 snippet over the folded text (lowercase, no diacritics), hits (typo-tolerant ones too) wrapped in SNIP_START/SNIP_END.
   snippet: string;
 };
 /** A user as the admin page lists it: no password hash, plus counts. */
@@ -105,6 +105,59 @@ export function ftsQuery(q: string): string {
     .filter(Boolean)
     .map((t) => `"${t.replace(/"/g, '""')}"*`)
     .join(' ');
+}
+
+/** The words of a query, split as the unicode61 tokenizer splits text (so "hello," still meets "hello"). */
+const queryWords = (q: string) => fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Typos a query word may hold: none up to 3 letters, 1 up to 7, 2 beyond. */
+const maxEdits = (len: number) => (len <= 3 ? 0 : len <= 7 ? 1 : 2);
+/** Most vocabulary words one query word expands to, closest first. */
+const MAX_EXPANSIONS = 30;
+
+/** Optimal string alignment distance (a swap of two neighbours is one edit); any value above max means "too far". */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let d = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, prev2[j - 2] + 1);
+      row.push(d);
+      best = Math.min(best, d);
+    }
+    if (best > max) return max + 1;
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The typo-tolerant form of ftsQuery: each query word also matches the indexed words (`vocab`, with their
+ * document counts) within maxEdits of it. '' when no word has any such neighbour.
+ */
+export function fuzzyQuery(q: string, vocab: { term: string; doc: number }[]): string {
+  let expanded = false;
+  const groups = queryWords(q).map((w) => {
+    const max = maxEdits(w.length);
+    const near: { term: string; doc: number; d: number }[] = [];
+    if (max) {
+      for (const { term, doc } of vocab) {
+        if (term.startsWith(w)) continue; // already matched by "w"*
+        const d = editDistance(w, term, max);
+        if (d <= max) near.push({ term, doc, d });
+      }
+      near.sort((a, b) => a.d - b.d || b.doc - a.doc).splice(MAX_EXPANSIONS);
+    }
+    if (near.length) expanded = true;
+    return `("${w}"*${near.map((v) => ` OR "${v.term}"`).join('')})`;
+  });
+  return expanded ? groups.join(' AND ') : '';
 }
 
 // May return '' (caller validates with HANDLE_RE).
@@ -179,6 +232,8 @@ CREATE TABLE IF NOT EXISTS reactions (
   PRIMARY KEY (message_id, user_id, emoji)
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(norm, tokenize = 'unicode61 remove_diacritics 2');
+-- Every indexed word with the number of messages holding it: the words a typo in a search may stand for.
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts_vocab USING fts5vocab(messages_fts, row);
 `;
 
 const USER_COLS = `id, handle, display_name AS displayName, password_hash AS passwordHash, avatar, created_at AS createdAt`;
@@ -368,6 +423,7 @@ export function openDb(dataDir: string) {
     ftsInsert: db.prepare(`INSERT INTO messages_fts (rowid, norm) VALUES (?, ?)`),
     ftsUpdate: db.prepare(`UPDATE messages_fts SET norm = ? WHERE rowid = ?`),
     ftsDelete: db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`),
+    ftsVocab: db.prepare(`SELECT term, doc FROM messages_fts_vocab WHERE length(term) BETWEEN ? AND ?`),
     search: db.prepare(
       `SELECT m.id, m.conversation_id AS conversationId, m.user_id AS userId, m.created_at AS createdAt, m.body,
          snippet(messages_fts, 0, '${SNIP_START}', '${SNIP_END}', '…', 12) AS snippet
@@ -583,11 +639,29 @@ export function openDb(dataDir: string) {
       return messages(rows).reverse();
     },
     listPins: (conversationId: number) => messages(q.pins.all(conversationId)),
-    /** Messages matching q in the user's conversations (optionally one), newest first, max 50. */
+    /**
+     * Messages matching q in the user's conversations (optionally one), max 50: exact and prefix matches newest
+     * first, then the ones that match only with typos tolerated (fuzzyQuery), newest first.
+     */
     search: (userId: number, query: string, conversationId?: number | null): SearchHit[] => {
       const match = ftsQuery(query);
       if (!match) return [];
-      return q.search.all(userId, match, conversationId ?? null) as SearchHit[];
+      const cid = conversationId ?? null;
+      const hits = q.search.all(userId, match, cid) as SearchHit[];
+      if (hits.length >= 50) return hits;
+      const lengths = queryWords(query).map((w) => w.length);
+      const longest = Math.max(...lengths);
+      if (!maxEdits(longest)) return hits;
+      const shortest = Math.min(...lengths.filter((n) => maxEdits(n) > 0));
+      const vocab = q.ftsVocab.all(shortest - 2, longest + 2) as { term: string; doc: number }[];
+      const fuzzy = fuzzyQuery(query, vocab);
+      if (!fuzzy) return hits;
+      const seen = new Set(hits.map((h) => h.id));
+      for (const h of q.search.all(userId, fuzzy, cid) as SearchHit[]) {
+        if (hits.length >= 50) break;
+        if (!seen.has(h.id)) hits.push(h);
+      }
+      return hits;
     },
   };
 }

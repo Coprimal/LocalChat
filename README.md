@@ -19,7 +19,7 @@ Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else
 - Replies, @mentions, reactions, pins, edit and delete.
 - Files and images: pick, paste or drop.
 - Emoji picker and typing indicators.
-- Full-text search, including Vietnamese typed without accents.
+- Full-text search that tolerates typos, including Vietnamese typed without accents.
 - Everything stays on the host machine.
 
 ## Quick start
