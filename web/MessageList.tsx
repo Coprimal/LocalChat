@@ -1,0 +1,606 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type TouchEvent,
+} from 'react';
+import { copyText, emit, type Me, type Message, type PublicUser } from './api.ts';
+import type { History } from './App.tsx';
+import { Modal } from './Dialogs.tsx';
+import { plainText, renderMarkdown } from './markdown.ts';
+import { Avatar } from './Sidebar.tsx';
+
+/** A message to scroll to and highlight; a new nonce scrolls again to the same message. */
+export type JumpTarget = { conversationId: number; messageId: number; nonce: number };
+
+type Props = {
+  history: History;
+  me: Me;
+  users: Map<number, PublicUser>;
+  handles: Set<string>;
+  target: JumpTarget | null;
+  /** Loads the page before `beforeId` into the cache. */
+  onLoadOlder: (beforeId: number) => Promise<void>;
+  /** Scrolls to a message, loading the window around it when it is not in the cache. */
+  onJump: (messageId: number) => Promise<void>;
+  /** Drops an `around` window and shows the latest page again. */
+  onLatest: () => void;
+  onReply: (m: Message) => void;
+  onEdit: (m: Message) => void;
+};
+
+const QUICK_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
+const GROUP_MS = 5 * 60 * 1000;
+const LONG_PRESS_MS = 500;
+const BOTTOM_SLACK = 48;
+const TOP_LOAD_PX = 400;
+// Same list as the server's INLINE_MIME: only these are served inline.
+const INLINE_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+type AttachmentInfo = Message['attachments'][number];
+
+const fileUrl = (a: AttachmentInfo) => `/files/${encodeURIComponent(a.id)}/${encodeURIComponent(a.name)}`;
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const timeOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const fullTime = (ms: number) => new Date(ms).toLocaleString();
+const dayKey = (ms: number) => new Date(ms).toDateString();
+
+function dayLabel(ms: number): string {
+  const d = new Date(ms);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    ...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+  });
+}
+
+export function MessageList({ history, me, users, handles, target, onLoadOlder, onJump, onLatest, onReply, onEdit }: Props) {
+  const { messages, hasMore, hasNewer } = history;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  // Was the list scrolled to the bottom before the last change? Updated on scroll only.
+  const stick = useRef(true);
+  // Scroll state at the last scroll/resize/render: a prepend keeps the view where it was.
+  const snap = useRef({ top: 0, height: 0 });
+  const prev = useRef<{ first: number; last: number } | null>(null);
+  const handledNonce = useRef(0);
+  const loadingRef = useRef(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [unseen, setUnseen] = useState(0);
+  const [flashId, setFlashId] = useState<number | null>(null);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [pickerId, setPickerId] = useState<number | null>(null);
+  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
+  const press = useRef<{ timer: number; fired: boolean } | null>(null);
+  const hasNewerRef = useRef(hasNewer);
+  hasNewerRef.current = hasNewer;
+
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
+  function showToast(text: string) {
+    setToast({ text, key: Date.now() });
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (flashId == null) return;
+    const t = window.setTimeout(() => setFlashId(null), 2000);
+    return () => window.clearTimeout(t);
+  }, [flashId]);
+
+  function takeSnap() {
+    const el = scrollRef.current;
+    if (el) snap.current = { top: el.scrollTop, height: el.scrollHeight };
+  }
+
+  function scrollToBottom() {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    stick.current = true;
+    setUnseen(0);
+  }
+
+  // Every scroll decision in one place, before paint: jump target, first render, prepend, append.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const first = messages[0]?.id ?? 0;
+    const last = messages.at(-1)?.id ?? 0;
+    const before = prev.current;
+
+    if (target && target.nonce !== handledNonce.current && byId.has(target.messageId)) {
+      handledNonce.current = target.nonce;
+      el.querySelector(`[data-mid="${target.messageId}"]`)?.scrollIntoView({ block: 'center' });
+      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK;
+      setFlashId(target.messageId);
+    } else if (!before) {
+      el.scrollTop = el.scrollHeight;
+    } else if (first < before.first && byId.has(before.first)) {
+      el.scrollTop = snap.current.top + (el.scrollHeight - snap.current.height);
+    } else if (last > before.last) {
+      const added = messages.filter((m) => m.id > before.last);
+      if (stick.current || added.some((m) => m.userId === me.id)) scrollToBottom();
+      else setUnseen((n) => n + added.filter((m) => m.userId !== me.id).length);
+    }
+    prev.current = { first, last };
+    takeSnap();
+  }, [messages, target, byId, me.id]);
+
+  // Images, edits, reactions and the composer growing change sizes: stay at the bottom when we were.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const inner = innerRef.current;
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current && !hasNewerRef.current) el.scrollTop = el.scrollHeight;
+      takeSnap();
+    });
+    ro.observe(el);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
+
+  function loadOlder() {
+    const oldest = messages[0]?.id;
+    if (!hasMore || loadingRef.current || oldest == null) return;
+    loadingRef.current = true;
+    setLoadingOlder(true);
+    onLoadOlder(oldest)
+      .catch(() => showToast("Couldn't load older messages"))
+      .finally(() => {
+        loadingRef.current = false;
+        setLoadingOlder(false);
+      });
+  }
+
+  // A short first page that doesn't fill the view: load more, as scrolling up can't.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && hasMore && el.scrollHeight <= el.clientHeight) loadOlder();
+  }, [messages, hasMore]);
+
+  // An open toolbar (long-press) or reaction picker closes on any press outside the toolbar.
+  useEffect(() => {
+    if (activeId == null && pickerId == null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element && e.target.closest('.msg-actions'))) closeMenus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [activeId, pickerId]);
+
+  function onScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK;
+    if (stick.current && unseen > 0) setUnseen(0);
+    takeSnap();
+    if (el.scrollTop < TOP_LOAD_PX) loadOlder();
+  }
+
+  function act(promise: Promise<unknown>) {
+    promise.catch((err: unknown) => showToast(err instanceof Error ? `Failed: ${err.message}` : 'Failed'));
+  }
+
+  function closeMenus() {
+    setActiveId(null);
+    setPickerId(null);
+  }
+
+  const actions: RowActions = {
+    react(m, emoji) {
+      closeMenus();
+      act(emit('msg:react', { messageId: m.id, emoji }));
+    },
+    togglePicker(m) {
+      setPickerId((id) => (id === m.id ? null : m.id));
+    },
+    reply(m) {
+      closeMenus();
+      onReply(m);
+    },
+    copy(m) {
+      closeMenus();
+      showToast(copyText(m.body) ? 'Copied' : "Couldn't copy");
+    },
+    pin(m) {
+      closeMenus();
+      act(emit('msg:pin', { messageId: m.id, pinned: m.pinnedAt == null }));
+    },
+    edit(m) {
+      closeMenus();
+      onEdit(m);
+    },
+    remove(m) {
+      closeMenus();
+      setConfirmDelete(m);
+    },
+    jump(id) {
+      onJump(id).catch(() => showToast("Couldn't load that message"));
+    },
+  };
+
+  /* Long-press on touch opens the toolbar of that message. */
+
+  function cancelPress() {
+    if (press.current) window.clearTimeout(press.current.timer);
+  }
+
+  function onTouchStart(e: TouchEvent) {
+    // A new touch starts over: a long-press without a trailing click must not swallow this tap's click.
+    cancelPress();
+    press.current = null;
+    const t = e.target as HTMLElement;
+    if (t.closest('.msg-actions, .reactions, a, button')) return;
+    const row = t.closest<HTMLElement>('[data-mid]');
+    if (!row || row.classList.contains('msg-is-deleted')) return;
+    const id = Number(row.dataset.mid);
+    const state = { fired: false, timer: 0 };
+    state.timer = window.setTimeout(() => {
+      state.fired = true;
+      setPickerId(null);
+      setActiveId(id);
+    }, LONG_PRESS_MS);
+    press.current = state;
+  }
+
+  function onClickCapture(e: MouseEvent) {
+    // The click that ends a long-press must not also follow a link or close the toolbar.
+    if (press.current?.fired) {
+      press.current = null;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  /* Rows: date separators, author groups. */
+
+  const rows: ReactNode[] = [];
+  let prevMsg: Message | undefined;
+  for (const m of messages) {
+    const newDay = !prevMsg || dayKey(prevMsg.createdAt) !== dayKey(m.createdAt);
+    if (newDay) {
+      rows.push(
+        <div className="date-sep" key={`d${m.id}`} role="separator">
+          <span>{dayLabel(m.createdAt)}</span>
+        </div>,
+      );
+    }
+    const first = newDay || !prevMsg || prevMsg.userId !== m.userId || m.createdAt - prevMsg.createdAt > GROUP_MS;
+    rows.push(
+      <Row
+        key={m.id}
+        m={m}
+        first={first}
+        me={me}
+        users={users}
+        handles={handles}
+        original={m.reply ? byId.get(m.reply.id) : undefined}
+        active={activeId === m.id}
+        picker={pickerId === m.id}
+        flash={flashId === m.id}
+        actions={actions}
+      />,
+    );
+    prevMsg = m;
+  }
+
+  return (
+    <>
+      <div
+        className="msg-list"
+        ref={scrollRef}
+        onScroll={onScroll}
+        onTouchStart={onTouchStart}
+        onTouchMove={cancelPress}
+        onTouchEnd={cancelPress}
+        onTouchCancel={cancelPress}
+        onClickCapture={onClickCapture}
+        onContextMenu={(e) => {
+          if (press.current?.fired) e.preventDefault();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && (activeId != null || pickerId != null)) closeMenus();
+        }}
+      >
+        <div className="msg-list-inner" ref={innerRef}>
+          {hasMore ? (
+            <div className="msg-loader" aria-hidden={!loadingOlder}>
+              {loadingOlder && <span className="spinner" />}
+            </div>
+          ) : (
+            <p className="msg-start hint">This is the beginning of the conversation.</p>
+          )}
+          {messages.length === 0 ? <div className="pane-empty hint">No messages yet. Say hi!</div> : rows}
+        </div>
+      </div>
+
+      {hasNewer ? (
+        <button className="list-pill" type="button" onClick={onLatest}>
+          Jump to latest ↓
+        </button>
+      ) : (
+        unseen > 0 && (
+          <button className="list-pill" type="button" onClick={scrollToBottom}>
+            New messages ↓
+          </button>
+        )
+      )}
+
+      {toast && (
+        <div className="toast" role="status" key={toast.key}>
+          {toast.text}
+        </div>
+      )}
+
+      {confirmDelete && (
+        <Modal title="Delete message?" onClose={() => setConfirmDelete(null)}>
+          <form
+            className="modal-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const m = confirmDelete;
+              setConfirmDelete(null);
+              act(emit('msg:delete', { messageId: m.id }));
+            }}
+          >
+            <p className="modal-text">This message will be deleted for everyone. This can't be undone.</p>
+            <div className="modal-actions">
+              <button className="btn" type="button" onClick={() => setConfirmDelete(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-danger" type="submit">
+                Delete
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+type RowActions = {
+  react: (m: Message, emoji: string) => void;
+  togglePicker: (m: Message) => void;
+  reply: (m: Message) => void;
+  copy: (m: Message) => void;
+  pin: (m: Message) => void;
+  edit: (m: Message) => void;
+  remove: (m: Message) => void;
+  jump: (messageId: number) => void;
+};
+
+type RowProps = {
+  m: Message;
+  first: boolean;
+  me: Me;
+  users: Map<number, PublicUser>;
+  handles: Set<string>;
+  /** The replied-to message when it is in the cache (fresher than the snippet). */
+  original: Message | undefined;
+  active: boolean;
+  picker: boolean;
+  flash: boolean;
+  actions: RowActions;
+};
+
+const nameOf = (users: Map<number, PublicUser>, id: number | null) =>
+  (id != null && users.get(id)?.displayName) || 'Unknown';
+
+function Row({ m, first, me, users, handles, original, active, picker, flash, actions }: RowProps) {
+  const deleted = m.deletedAt != null;
+  const mine = m.userId === me.id;
+  const author = users.get(m.userId);
+  const name = author?.displayName ?? 'Unknown';
+
+  const html = useMemo(() => {
+    if (deleted) return '';
+    const out = renderMarkdown(m.body, { handles, me: me.handle });
+    if (m.editedAt == null) return out;
+    // "(edited)" sits at the end of the last paragraph when there is one.
+    const mark = '<span class="msg-edited">(edited)</span>';
+    return /<\/p>\n?$/.test(out) ? out.replace(/<\/p>\n?$/, ` ${mark}</p>\n`) : `${out}${mark}`;
+  }, [deleted, m.body, m.editedAt, handles, me.handle]);
+
+  const className = [
+    'msg',
+    first && 'msg-first',
+    mine && 'msg-mine',
+    deleted && 'msg-is-deleted',
+    (active || picker) && 'msg-active',
+    flash && 'msg-flash',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const reply = m.reply;
+  const replyDeleted = original ? original.deletedAt != null : reply?.deletedAt != null;
+  const replyText = original ? original.body : (reply?.body ?? '');
+
+  return (
+    <div className={className} data-mid={m.id}>
+      <div className="msg-gutter">
+        {first ? (
+          <Avatar name={name} colorKey={author?.handle ?? `user:${m.userId}`} />
+        ) : (
+          <time className="msg-side-time" dateTime={new Date(m.createdAt).toISOString()} title={fullTime(m.createdAt)}>
+            {timeOf(m.createdAt)}
+          </time>
+        )}
+      </div>
+
+      <div className="msg-main">
+        {first && (
+          <div className="msg-head">
+            <strong className="msg-author">{name}</strong>
+            <time className="msg-time" dateTime={new Date(m.createdAt).toISOString()} title={fullTime(m.createdAt)}>
+              {timeOf(m.createdAt)}
+            </time>
+          </div>
+        )}
+
+        {m.pinnedAt != null && !deleted && (
+          <div className="msg-pinned">📌 Pinned by {nameOf(users, m.pinnedBy)}</div>
+        )}
+
+        {reply && !deleted && (
+          <button className="msg-reply" type="button" onClick={() => actions.jump(reply.id)} title="Go to the original message">
+            <strong>{nameOf(users, reply.userId)}</strong>
+            <span className={replyDeleted ? 'msg-reply-text deleted' : 'msg-reply-text'}>
+              {replyDeleted ? 'Message deleted' : plainText(replyText) || 'Attachment'}
+            </span>
+          </button>
+        )}
+
+        {deleted ? (
+          <p className="msg-deleted">Message deleted</p>
+        ) : (
+          html && <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+        )}
+
+        {!deleted && m.attachments.length > 0 && (
+          <div className="msg-files">
+            {m.attachments.map((a) =>
+              INLINE_IMAGES.has(a.mime) ? (
+                <a className="msg-image" key={a.id} href={fileUrl(a)} target="_blank" rel="noopener noreferrer" title={a.name}>
+                  <img src={fileUrl(a)} alt={a.name} loading="lazy" decoding="async" />
+                </a>
+              ) : (
+                <a className="file-card" key={a.id} href={fileUrl(a)} download={a.name} title={`Download ${a.name}`}>
+                  <span className="file-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24">
+                      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                        <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
+                        <path d="M14 3v5h5" />
+                      </g>
+                    </svg>
+                  </span>
+                  <span className="file-text">
+                    <span className="file-name">{a.name}</span>
+                    <span className="file-size">{formatSize(a.size)}</span>
+                  </span>
+                  <span className="file-download" aria-hidden="true">
+                    ↓
+                  </span>
+                </a>
+              ),
+            )}
+          </div>
+        )}
+
+        {!deleted && m.reactions.length > 0 && (
+          <div className="reactions">
+            {m.reactions.map((r) => {
+              const reacted = r.userIds.includes(me.id);
+              const names = r.userIds.map((id) => nameOf(users, id)).join(', ');
+              return (
+                <button
+                  key={r.emoji}
+                  className={reacted ? 'reaction mine' : 'reaction'}
+                  type="button"
+                  onClick={() => actions.react(m, r.emoji)}
+                  title={`${names} reacted with ${r.emoji}`}
+                  aria-pressed={reacted}
+                >
+                  <span className="reaction-emoji">{r.emoji}</span>
+                  <span className="reaction-count">{r.userIds.length}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {!deleted && (
+        <div className="msg-actions" role="toolbar" aria-label="Message actions">
+          <ToolButton label="React" onClick={() => actions.togglePicker(m)}>
+            <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
+          </ToolButton>
+          <ToolButton label="Reply" onClick={() => actions.reply(m)}>
+            <path d="M8 5 3 10l5 5M3.5 10H12a5 5 0 0 1 5 5v1" />
+          </ToolButton>
+          <ToolButton label="Copy" onClick={() => actions.copy(m)}>
+            <path d="M7 7V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v7a1.5 1.5 0 0 1-1.5 1.5H13M4.5 7h7A1.5 1.5 0 0 1 13 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7Z" />
+          </ToolButton>
+          <ToolButton label={m.pinnedAt == null ? 'Pin' : 'Unpin'} onClick={() => actions.pin(m)} pressed={m.pinnedAt != null}>
+            <path d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17" />
+          </ToolButton>
+          {mine && (
+            <>
+              <ToolButton label="Edit" onClick={() => actions.edit(m)}>
+                <path d="M13.5 3.5 16.5 6.5 7 16H4v-3zM11.5 5.5l3 3" />
+              </ToolButton>
+              <ToolButton label="Delete" onClick={() => actions.remove(m)} danger>
+                <path d="M4 5.5h12M8 5.5V4h4v1.5M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" />
+              </ToolButton>
+            </>
+          )}
+          {picker && (
+            <div className="msg-react-picker" role="group" aria-label="Quick reactions">
+              {QUICK_EMOJI.map((emoji) => (
+                <button key={emoji} type="button" className="quick-emoji" onClick={() => actions.react(m, emoji)} aria-label={`React with ${emoji}`}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ToolButton({
+  label,
+  onClick,
+  pressed,
+  danger,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  pressed?: boolean;
+  danger?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={danger ? 'tool-btn danger' : 'tool-btn'}
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+    >
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+        <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          {children}
+        </g>
+      </svg>
+    </button>
+  );
+}
