@@ -3,6 +3,7 @@ import logoUrl from '../assets/logo_512.png';
 import {
   ApiError,
   avatarUrl,
+  getAdminLink,
   getMe,
   logout,
   removeAvatar,
@@ -364,7 +365,15 @@ function UserMenu({
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<MenuDialog>(null);
   const [leaving, setLeaving] = useState(false);
+  // On the server machine only: a shortcut to the admin page.
+  const [adminLink, setAdminLink] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    getAdminLink()
+      .then(setAdminLink)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -434,6 +443,19 @@ function UserMenu({
           <button className="menu-item" type="button" role="menuitem" onClick={() => pick('password')}>
             {me.hasPassword ? 'Change password' : 'Set a password'}
           </button>
+          {adminLink && (
+            // In a new tab, at localhost: the admin page opens only there (not at the network address of this page).
+            <a
+              className="menu-item"
+              role="menuitem"
+              href={`http://localhost${location.port ? `:${location.port}` : ''}/admin`}
+              target="_blank"
+              rel="noopener"
+              onClick={() => setOpen(false)}
+            >
+              Open admin page
+            </a>
+          )}
           <button
             className="menu-item danger"
             type="button"

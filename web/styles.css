@@ -1073,6 +1073,12 @@ select {
   background: var(--color-paper-4);
 }
 
+a.menu-item {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .menu-item.danger {
   color: var(--color-danger);
 }
