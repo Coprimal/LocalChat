@@ -50,6 +50,7 @@ Messages, users and uploads live in `~/.localchat` (or the `--data` folder). Del
 ## Notes
 
 - For a local network only: no accounts in the cloud, no internet needed.
+- Logging out keeps your name in this browser: pick it on the welcome screen to come back. Without a password, a name opens only in the browser it was made in; with one, from any browser, and always asks for it.
 - Plain HTTP: anyone on the network can read the traffic. A password is optional; don't reuse a real one.
 - `.local` names may not resolve on some Windows or Android devices: use the IP URL instead.
 

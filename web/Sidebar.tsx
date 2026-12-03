@@ -452,7 +452,7 @@ function UserMenu({
       {dialog === 'logout' && (
         <Modal title="Log out?" onClose={close}>
           <p className="modal-text">
-            Without a password you can't get this name back after logging out. Set a password first?
+            Without a password, only this browser can open this name again. Set a password to use it on other devices?
           </p>
           <div className="modal-actions">
             <button className="btn" type="button" onClick={close}>

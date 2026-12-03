@@ -34,8 +34,14 @@ async function post(path: string, body: unknown, cookie = '') {
     body: JSON.stringify(body),
   });
   const setCookie = res.headers.getSetCookie().find((c) => c.startsWith('lc_token='));
-  return { status: res.status, json: await res.json(), setCookie, cookie: setCookie?.split(';')[0] ?? '' };
+  const known = res.headers.getSetCookie().find((c) => c.startsWith('lc_known='))?.split(';')[0] ?? '';
+  return { status: res.status, json: await res.json(), setCookie, cookie: setCookie?.split(';')[0] ?? '', known };
 }
+
+/** An lc_known cookie sent as lc_token: must never sign in. */
+const asToken = (known: string) => known.replace(/^lc_known=/, 'lc_token=');
+
+const getJson = async (path: string, cookie: string) => (await fetch(url + path, { headers: { cookie } })).json();
 
 // node:http, so the Origin and Host headers and a percent-encoded path are sent as written.
 function raw(method: string, path: string, headers: Record<string, string>): Promise<number> {
@@ -103,6 +109,62 @@ test('logging out does not free a handle without a password', async () => {
   const other = await post('/api/join', { displayName: 'Not Dave', handle: 'dave' });
   assert.equal(other.status, 409);
   assert.equal(other.setCookie, undefined);
+});
+
+test('a nick logged out stays on this browser: listed, resumed without a password, and forgotten', async () => {
+  const fay = await post('/api/join', { displayName: 'Fay', handle: 'fay' });
+  const out = await post('/api/logout', {}, fay.cookie);
+  assert.ok(out.known, 'lc_known cookie set');
+  assert.equal((await fetch(`${url}/api/me`, { headers: { cookie: asToken(out.known) } })).status, 401, 'a known token never signs in');
+  assert.equal((await post('/api/password', { password: 'secret-9' }, fay.cookie)).status, 401, 'old token is dead');
+  assert.deepEqual((await getJson('/api/known', out.known)).map((u: { handle: string }) => u.handle), ['fay']);
+  assert.deepEqual(await getJson('/api/known', ''), []);
+
+  // Typing the same handle on this browser opens the same user; another browser still gets 409.
+  const again = await post('/api/join', { displayName: 'Fay', handle: 'fay' }, out.known);
+  assert.equal(again.status, 200);
+  assert.equal(again.json.id, fay.json.id);
+  assert.equal((await post('/api/join', { displayName: 'Fay', handle: 'fay' })).status, 409);
+
+  const out2 = await post('/api/logout', {}, again.cookie);
+  const resumed = await post('/api/resume', { userId: fay.json.id }, out2.known);
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.json.id, fay.json.id);
+  assert.equal((await post('/api/resume', { userId: fay.json.id }, '')).status, 404);
+
+  const out3 = await post('/api/logout', {}, resumed.cookie);
+  assert.equal((await post('/api/forget', { userId: fay.json.id }, out3.known)).status, 200);
+  assert.equal((await post('/api/resume', { userId: fay.json.id }, out3.known)).status, 404);
+});
+
+test('signing in over another nick keeps that nick on this browser', async () => {
+  const hal = await post('/api/join', { displayName: 'Hal', handle: 'hal' });
+  const ivy = await post('/api/join', { displayName: 'Ivy', handle: 'ivy' }, hal.cookie);
+  assert.equal(ivy.status, 200);
+  assert.equal((await fetch(`${url}/api/me`, { headers: { cookie: hal.cookie } })).status, 401, 'parked session ended');
+  assert.equal((await fetch(`${url}/api/me`, { headers: { cookie: asToken(ivy.known) } })).status, 401);
+  assert.deepEqual((await getJson('/api/known', ivy.known)).map((u: { handle: string }) => u.handle), ['hal']);
+  assert.equal((await post('/api/resume', { userId: hal.json.id }, ivy.known)).json.id, hal.json.id);
+});
+
+test('a nick with a password in the list still needs its password', async () => {
+  const jo = await post('/api/join', { displayName: 'Jo', handle: 'jo', password: 'secret-7' });
+  const out = await post('/api/logout', {}, jo.cookie);
+  assert.deepEqual((await getJson('/api/known', out.known)).map((u: { handle: string }) => u.handle), ['jo']);
+  assert.equal((await fetch(`${url}/api/me`, { headers: { cookie: asToken(out.known) } })).status, 401);
+  assert.equal((await post('/api/resume', { userId: jo.json.id }, out.known)).status, 404);
+  assert.equal((await post('/api/join', { displayName: 'Jo', handle: 'jo' }, out.known)).status, 409);
+  const right = await post('/api/join', { displayName: 'Jo', handle: 'jo', password: 'secret-7' }, out.known);
+  assert.equal(right.status, 200);
+  assert.deepEqual(await getJson('/api/known', right.known), []);
+});
+
+test('resetUser removes the nick from the browsers that logged out of it', async () => {
+  const gil = await post('/api/join', { displayName: 'Gil', handle: 'gil' });
+  const out = await post('/api/logout', {}, gil.cookie);
+  assert.equal(db.resetUser('gil'), true);
+  assert.deepEqual(await getJson('/api/known', out.known), []);
+  assert.equal((await post('/api/resume', { userId: gil.json.id }, out.known)).status, 404);
 });
 
 test('resetUser frees the handle and disconnects the old device', async () => {

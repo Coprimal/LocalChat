@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS devices (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS known (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS conversations (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('channel', 'group', 'dm')),
@@ -236,6 +241,11 @@ export function openDb(dataDir: string) {
     deleteDevice: db.prepare(`DELETE FROM devices WHERE token_hash = ?`),
     deleteUserDevices: db.prepare(`DELETE FROM devices WHERE user_id = ?`),
 
+    userByKnown: db.prepare(`SELECT ${USER_COLS} FROM users WHERE id = (SELECT user_id FROM known WHERE token_hash = ?)`),
+    insertKnown: db.prepare(`INSERT INTO known (token_hash, user_id, created_at) VALUES (?, ?, ?)`),
+    deleteKnown: db.prepare(`DELETE FROM known WHERE token_hash = ?`),
+    deleteUserKnown: db.prepare(`DELETE FROM known WHERE user_id = ?`),
+
     generalId: db.prepare(`SELECT id FROM conversations WHERE kind = 'channel' AND name = 'general'`),
     insertConv: db.prepare(
       `INSERT INTO conversations (kind, name, dm_key, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -360,8 +370,17 @@ export function openDb(dataDir: string) {
         if (!user) return false;
         q.freeUser.run(Date.now(), user.id);
         q.deleteUserDevices.run(user.id);
+        q.deleteUserKnown.run(user.id);
         return true;
       }),
+    // Nicks logged out on a browser: their tokens only list the nick on the Join screen, they never sign in.
+    getUserByKnown: (token: string) => q.userByKnown.get(sha256(token)) as User | undefined,
+    createKnown: (userId: number): string => {
+      const token = randomBytes(32).toString('base64url');
+      q.insertKnown.run(sha256(token), userId, Date.now());
+      return token;
+    },
+    deleteKnown: (token: string) => run(q.deleteKnown, sha256(token)) > 0,
     /** Claims a handle freed by resetUser: sets the name, clears the mark and avatar, returns a new device token. */
     claimUser: (userId: number, displayName: string): string | undefined =>
       tx(() => (run(q.claimUser, displayName, userId) > 0 ? createDevice(userId) : undefined)),

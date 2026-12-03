@@ -39,6 +39,14 @@ export const getMe = () => request<Me>('GET', '/api/me');
 export const join = (input: { displayName: string; handle?: string; password?: string }) =>
   request<Me>('POST', '/api/join', input);
 
+/** The nicks logged out on this browser, newest first: they sign in again with resume(). */
+export const getKnown = () => request<Me[]>('GET', '/api/known');
+
+export const resume = (userId: number) => request<Me>('POST', '/api/resume', { userId });
+
+/** Removes a nick from this browser for good. */
+export const forget = (userId: number) => request<{ ok: true }>('POST', '/api/forget', { userId });
+
 export const updateMe = (displayName: string) => request<Me>('PATCH', '/api/me', { displayName });
 
 export const setPassword = (password: string, currentPassword?: string) =>

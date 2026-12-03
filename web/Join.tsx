@@ -1,12 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import logoUrl from '../assets/logo_512.png';
-import { ApiError, HANDLE_RE, handleFromName, join, type Me } from './api.ts';
+import { ApiError, avatarUrl, forget, getKnown, HANDLE_RE, handleFromName, join, resume, type Me } from './api.ts';
+import { Avatar } from './Sidebar.tsx';
 
-type Field = 'name' | 'handle' | 'password';
+type Field = 'name' | 'handle' | 'password' | 'known';
 type Problem = { field: Field | null; message: string };
 
 const TAKEN =
-  'This handle is taken. Enter its password, or open LocalChat from the device and address you joined with.';
+  'This handle is taken. Enter its password, or open LocalChat in the browser and address you joined with.';
 const BAD_HANDLE = 'Use 1-32 letters a-z, digits, "_", "." or "-".';
 
 /** Turns a failed join into a message and the field it belongs to. */
@@ -31,6 +32,16 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  // Nicks logged out on this browser: one click opens them again.
+  const [known, setKnown] = useState<Me[]>([]);
+  const [opening, setOpening] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+
+  useEffect(() => {
+    getKnown()
+      .then(setKnown)
+      .catch(() => {});
+  }, []);
 
   // Derived from the name until the handle is edited by hand.
   const handle = typedHandle ?? handleFromName(displayName);
@@ -42,7 +53,7 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || opening !== null) return;
     const name = displayName.trim();
     if (!name) return setProblem({ field: 'name', message: 'Enter your name.' });
     if (!HANDLE_RE.test(handle)) return setProblem({ field: 'handle', message: BAD_HANDLE });
@@ -61,6 +72,38 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
     }
   }
 
+  async function open(user: Me) {
+    if (busy || opening !== null) return;
+    if (user.hasPassword) {
+      // A nick with a password still needs it: fill in the form and ask for it.
+      setDisplayName(user.displayName);
+      setTypedHandle(user.handle);
+      setPassword('');
+      setProblem({ field: 'password', message: `Enter the password of @${user.handle}.` });
+      requestAnimationFrame(() => passwordRef.current?.focus());
+      return;
+    }
+    setOpening(user.id);
+    setProblem(null);
+    try {
+      onJoined(await resume(user.id));
+    } catch (err) {
+      setOpening(null);
+      if (err instanceof ApiError && err.status === 404) {
+        setKnown((list) => list.filter((u) => u.id !== user.id));
+        setProblem({ field: 'known', message: `@${user.handle} can no longer be opened from this browser.` });
+      } else {
+        setProblem({ field: 'known', message: problemOf(err).message });
+      }
+    }
+  }
+
+  function remove(user: Me) {
+    setRemoving(null);
+    setKnown((list) => list.filter((u) => u.id !== user.id));
+    forget(user.id).catch(() => {});
+  }
+
   const errorFor = (field: Field) =>
     problem?.field === field ? (
       <p className="error" role="alert">
@@ -74,6 +117,64 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
         <img className="join-logo" src={logoUrl} alt="" width={120} height={120} />
         <h1 className="join-title">LocalChat</h1>
         <p className="join-tagline">Chat with everyone on your Wi-Fi.</p>
+
+        {known.length > 0 && (
+          <section className="known" aria-label="Names used in this browser">
+            <span className="label">Continue as</span>
+            <ul className="known-list">
+              {known.map((u) =>
+                removing === u.id ? (
+                  <li key={u.id} className="known-confirm">
+                    <p className="hint">
+                      {u.hasPassword
+                        ? `Remove ${u.displayName} from this browser? You can sign in again with its password.`
+                        : `Remove ${u.displayName} from this browser? It has no password, so no one can open it again.`}
+                    </p>
+                    <div className="known-confirm-actions">
+                      <button className="btn" type="button" onClick={() => setRemoving(null)} autoFocus>
+                        Cancel
+                      </button>
+                      <button className="btn btn-danger" type="button" onClick={() => remove(u)}>
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                ) : (
+                  <li key={u.id} className="known-item">
+                    <button
+                      className="known-open"
+                      type="button"
+                      onClick={() => open(u)}
+                      disabled={opening !== null || busy}
+                      aria-busy={opening === u.id}
+                    >
+                      <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
+                      <span className="known-names">
+                        <span className="known-name">{u.displayName}</span>
+                        <span className="hint">@{u.handle}</span>
+                      </span>
+                      {opening === u.id && <span className="spinner" aria-hidden="true" />}
+                    </button>
+                    <button
+                      className="btn btn-icon"
+                      type="button"
+                      onClick={() => setRemoving(u.id)}
+                      disabled={opening !== null}
+                      aria-label={`Remove ${u.displayName} from this browser`}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+            {errorFor('known')}
+            <p className="join-or">or join with another name</p>
+          </section>
+        )}
+        {known.length === 0 && errorFor('known')}
 
         <label className="field">
           <span className="label">Your name</span>
@@ -130,7 +231,7 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
           </p>
         )}
 
-        <button className="btn btn-primary join-submit" type="submit" disabled={busy}>
+        <button className="btn btn-primary join-submit" type="submit" disabled={busy || opening !== null}>
           {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? 'Joining…' : 'Join'}
         </button>

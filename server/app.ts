@@ -13,6 +13,10 @@ import fastifyStatic from '@fastify/static';
 import { HANDLE_RE, handleFromName, openDb, type Db, type User } from './db.ts';
 
 export const COOKIE = 'lc_token';
+/** Tokens of the nicks logged out on this browser (db `known`, never a sign-in), newest first, joined by ".". */
+const KNOWN = 'lc_known';
+const MAX_KNOWN = 10;
+const COOKIE_OPTS = { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 365 * 24 * 3600 } as const;
 
 const INLINE_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 // Avatars: the file extension in the id gives the type served back. The web UI downscales to 256 px first.
@@ -166,13 +170,55 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
   });
 
   function signIn(reply: FastifyReply, user: User, token = db.createDevice(user.id)) {
-    reply.setCookie(COOKIE, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 365 * 24 * 3600,
-    });
+    // Signing in over another nick's session keeps that nick on this browser, like a logout.
+    const old = reply.request.cookies[COOKIE];
+    const current = old ? db.getUserByToken(old) : undefined;
+    const parked = current && current.id !== user.id ? current : undefined;
+    if (old && parked) {
+      db.deleteDevice(old);
+      events.emit('logout', old);
+    }
+    updateKnown(reply.request, reply, { add: parked, remove: user.id });
+    reply.setCookie(COOKIE, token, COOKIE_OPTS);
     return publicUser(db.getUser(user.id)!);
+  }
+
+  /** The nicks logged out on this browser that still sign in, newest first, one token per user. */
+  function knownOf(req: FastifyRequest): { token: string; user: User }[] {
+    const seen = new Set<number>();
+    const known: { token: string; user: User }[] = [];
+    for (const token of (req.cookies[KNOWN] ?? '').split('.').slice(0, MAX_KNOWN)) {
+      const user = token ? db.getUserByKnown(token) : undefined;
+      if (user && !seen.has(user.id)) {
+        seen.add(user.id);
+        known.push({ token, user });
+      }
+    }
+    return known;
+  }
+
+  /**
+   * Rewrites this browser's list: drops `remove`, then puts `add` first. Past MAX_KNOWN, nicks with a password go first
+   * (they can sign in again), oldest first.
+   */
+  function updateKnown(req: FastifyRequest, reply: FastifyReply, { add, remove }: { add?: User; remove?: number }) {
+    const known = knownOf(req);
+    const dropped = (k: { user: User }) => k.user.id === add?.id || k.user.id === remove;
+    for (const k of known) if (dropped(k)) db.deleteKnown(k.token);
+    const rest = known.filter((k) => !dropped(k));
+    while (rest.length > MAX_KNOWN - (add ? 1 : 0)) {
+      const i = rest.findLastIndex((k) => k.user.passwordHash != null);
+      db.deleteKnown(rest.splice(i >= 0 ? i : rest.length - 1, 1)[0].token);
+    }
+    const tokens = [...(add ? [db.createKnown(add.id)] : []), ...rest.map((k) => k.token)];
+    if (tokens.length) reply.setCookie(KNOWN, tokens.join('.'), COOKIE_OPTS);
+    else if (req.cookies[KNOWN] !== undefined) reply.clearCookie(KNOWN, { path: '/' });
+  }
+
+  /** Signs in again as a nick without a password logged out on this browser; undefined when it is not one. */
+  function resume(req: FastifyRequest, reply: FastifyReply, userId: number) {
+    const hit = knownOf(req).find((k) => k.user.id === userId && k.user.passwordHash == null);
+    return hit && signIn(reply, hit.user);
   }
 
   app.post('/api/join', async (req, reply) => {
@@ -199,6 +245,8 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
     }
 
     if (userOf(req)?.id === existing.id) return publicUser(existing);
+    const resumed = resume(req, reply, existing.id);
+    if (resumed) return resumed;
     if (existing.passwordHash && password) {
       return (await verifyPassword(reply, existing, password)) ? signIn(reply, existing) : reply;
     }
@@ -214,6 +262,18 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
       return signIn(reply, existing, token);
     }
     return reply.code(409).send({ error: 'taken', hasPassword: existing.passwordHash != null });
+  });
+
+  app.get('/api/known', async (req) => knownOf(req).map((k) => publicUser(k.user)));
+
+  app.post('/api/resume', async (req, reply) => {
+    return resume(req, reply, Number(body(req).userId)) ?? reply.code(404).send({ error: 'not found' });
+  });
+
+  // Removes a nick from this browser for good: its token stops working.
+  app.post('/api/forget', async (req, reply) => {
+    updateKnown(req, reply, { remove: Number(body(req).userId) });
+    return { ok: true };
   });
 
   app.get('/api/me', async (req, reply) => {
@@ -278,7 +338,8 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
   app.get<{ Params: { id: string } }>('/api/avatar/:id', async (req, reply) => {
     const { id } = req.params;
     const path = join(avatarsDir, id);
-    if (!userOf(req) || !AVATAR_ID_RE.test(id) || !db.avatarExists(id) || !existsSync(path)) {
+    const allowed = userOf(req) || knownOf(req).some((k) => k.user.avatar === id);
+    if (!allowed || !AVATAR_ID_RE.test(id) || !db.avatarExists(id) || !existsSync(path)) {
       return reply.code(404).send({ error: 'not found' });
     }
     // The id changes with every new avatar, so a copy never goes stale.
@@ -302,11 +363,14 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
 
   app.post('/api/logout', async (req, reply) => {
     const token = req.cookies[COOKIE];
+    const user = token ? db.getUserByToken(token) : undefined;
     if (token) {
       db.deleteDevice(token);
       events.emit('logout', token);
     }
     reply.clearCookie(COOKIE, { path: '/' });
+    // The nick stays listed on this browser, first.
+    if (user) updateKnown(req, reply, { add: user });
     return { ok: true };
   });
 
