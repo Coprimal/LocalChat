@@ -618,25 +618,24 @@ export function Composer({
         </ul>
       )}
 
-      {action && (
-        <div className="composer-bar">
-          <div className="composer-bar-text">
-            {action.kind === 'edit' ? (
-              <strong>Editing message</strong>
-            ) : (
-              <>
-                <strong>Replying to {author}</strong>
-                <span className="composer-bar-snippet">{plainText(action.message.body)}</span>
-              </>
-            )}
-          </div>
-          <button className="btn btn-icon composer-bar-close" type="button" onClick={onCancelAction} aria-label="Cancel" title="Cancel (Esc)">
-            ✕
-          </button>
-        </div>
-      )}
-
       <div className="composer-box">
+        {action && (
+          <div className="composer-bar">
+            <div className="composer-bar-text">
+              {action.kind === 'edit' ? (
+                <strong>Editing message</strong>
+              ) : (
+                <>
+                  <strong>Replying to {author}</strong>
+                  <span className="composer-bar-snippet">{plainText(action.message.body)}</span>
+                </>
+              )}
+            </div>
+            <button className="btn btn-icon composer-bar-close" type="button" onClick={onCancelAction} aria-label="Cancel" title="Cancel (Esc)">
+              ✕
+            </button>
+          </div>
+        )}
         {pending.length > 0 && (
           <div className="composer-files">
             {pending.map((p) => (
