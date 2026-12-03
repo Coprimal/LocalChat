@@ -96,7 +96,7 @@ async function serve() {
 
   const { buildApp } = await import('./app.ts');
   const { attachSocket } = await import('./socket.ts');
-  const { lanAddresses, startMdns } = await import('./mdns.ts');
+  const { lanAddresses, startMdns, urlSuffix } = await import('./mdns.ts');
   const { copyData, hasData, resolveDataDir, setDataDir } = await import('./storage.ts');
   const { default: qrcode } = await import('qrcode-terminal');
 
@@ -162,12 +162,17 @@ async function serve() {
     }
   }
 
-  const suffix = port === 80 ? '' : `:${port}`;
+  const suffix = urlSuffix(port);
   const ipUrls = lanAddresses().map((a) => `http://${a.address}${suffix}`);
-  console.log(`LocalChat is running. Open it on any device on this network:\n`);
-  for (const url of [`http://${mdns.name}.local${suffix}`, ...ipUrls]) console.log(`  ${url}`);
-  console.log(`\nAdmin (this machine only): http://localhost${suffix}/admin`);
-  console.log(`Data: ${dataDir}`);
+  console.log(`LocalChat is running.\n`);
+  console.log(`  This machine:   http://localhost${suffix}`);
+  console.log(`  Other devices:  http://${mdns.name}.local${suffix}`);
+  for (const url of ipUrls) console.log(`                  ${url}`);
+  console.log(`  Admin:          http://localhost${suffix}/admin (this machine only)`);
+  if (process.env.LOCALCHAT_UI_PORT) {
+    console.log(`\n  Dev mode: these are Vite's URLs (hot reload). Don't open the server's own port ${port}.`);
+  }
+  console.log(`\nData: ${dataDir}`);
   if (ipUrls[0]) qrcode.generate(ipUrls[0], { small: true });
 
   let stopping = false;

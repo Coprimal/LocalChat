@@ -8,7 +8,16 @@ export function lanAddresses() {
     .filter((a) => a.family === 'IPv4' && !a.internal);
 }
 
-const toInt = (ip: string) => ip.split('.').reduce((n, b) => n * 256 + Number(b), 0);
+/**
+ * The port part of the URLs people open (empty for port 80). In `pnpm dev` they open Vite (LOCALCHAT_UI_PORT=5173),
+ * which passes the API to this server, so the URLs name Vite's port, not the server's.
+ */
+export function urlSuffix(serverPort: number): string {
+  const port = Number(process.env.LOCALCHAT_UI_PORT) || serverPort;
+  return port === 80 ? '' : `:${port}`;
+}
+
+const toInt =(ip: string) => ip.split('.').reduce((n, b) => n * 256 + Number(b), 0);
 
 /** The address on the same subnet as `remote`, else the first one (also for this host's own queries). */
 function addressFor(remote: string): string | undefined {

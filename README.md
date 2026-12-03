@@ -32,6 +32,16 @@ npx localchat
 
 Then, on any device on the same network, open `http://localchat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
 
+The terminal prints every address:
+
+| Who               | Open                                             |
+| ----------------- | ------------------------------------------------ |
+| The host machine  | `http://localhost` (or `http://localchat.local`) |
+| Other devices     | `http://localchat.local`, or `http://<host IP>`  |
+| Admin (host only) | `http://localhost/admin`                         |
+
+Port 80 is used when it is free; otherwise LocalChat takes 8080 (or any free port) and every address gets it, such as `http://localchat.local:8080`. If another LocalChat already answers to `localchat.local`, this one becomes `localchat-2.local`.
+
 ## Options
 
 ```text
@@ -77,7 +87,15 @@ pnpm test          # tests
 pnpm build && pnpm start   # run the production build
 ```
 
-Dev data lives in `.localchat-dev/`, apart from `~/.localchat`. Release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
+In `pnpm dev`, everyone opens Vite's port 5173 (Vite passes the API and sockets to the server on port 3000; don't open 3000 itself):
+
+| Who                      | Open                                                          |
+| ------------------------ | ------------------------------------------------------------- |
+| The dev machine          | `http://localhost:5173`                                       |
+| Other devices            | `http://localchat-dev.local:5173`, or `http://<host IP>:5173` |
+| Admin (dev machine only) | `http://localhost:5173/admin`                                 |
+
+The terminal prints these addresses. Dev data lives in `.localchat-dev/`, apart from `~/.localchat`. Release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppEvents } from './app.ts';
 import type { Db } from './db.ts';
-import { lanAddresses } from './mdns.ts';
+import { lanAddresses, urlSuffix } from './mdns.ts';
 import { checkTarget, listFolders, StorageError, suggestions } from './storage.ts';
 
 // The admin page (/admin) and its API (/api/admin/*): open only to browsers on the machine that runs the server,
@@ -118,7 +118,7 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
 
       admin.get('/overview', async () => {
         const address = app.server.address() as AddressInfo | null;
-        const suffix = !address || address.port === 80 ? '' : `:${address.port}`;
+        const suffix = address ? urlSuffix(address.port) : '';
         const [db_, wal, files, avatars] = await Promise.all([
           fileSize(join(o.dataDir, 'localchat.db')),
           fileSize(join(o.dataDir, 'localchat.db-wal')),

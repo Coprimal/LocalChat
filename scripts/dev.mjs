@@ -6,7 +6,8 @@ import { createServer } from 'vite';
 const server = spawn(
   process.execPath,
   ['--watch-path=server', '--disable-warning=ExperimentalWarning', 'server/cli.ts', '--port', '3000', '--name', 'localchat-dev', '--data', '.localchat-dev'],
-  { stdio: 'inherit' },
+  // The server prints the URLs to open: Vite's port, since Vite serves the UI and passes the API on.
+  { stdio: 'inherit', env: { ...process.env, LOCALCHAT_UI_PORT: '5173' } },
 );
 server.on('exit', (code) => {
   console.error(`Server stopped (${code ?? 'signal'}).`);
@@ -17,5 +18,5 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exi
 
 const vite = await createServer({ configFile: 'vite.config.ts' });
 await vite.listen();
-vite.printUrls();
-console.log('\nOpen the Vite URL above (port 5173). Edits in web/ reload at once, edits in server/ restart the server.\n');
+// No vite.printUrls(): the server prints the same URLs, with localchat-dev.local and the admin page.
+console.log('Vite is ready on port 5173. Edits in web/ reload at once, edits in server/ restart the server.\n');
