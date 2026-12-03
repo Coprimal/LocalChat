@@ -118,12 +118,13 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
 
   // Wrong password attempts, counted per user and client IP (locks one guessing device after MAX_FAILS) and per user
   // across all IPs (locks after MAX_USER_FAILS, so changing IP doesn't help). Each lock lasts LOCK_MS, doubling per
-  // further failure. Devices that already hold a cookie are not affected.
+  // further failure. Signed-in devices skip the per-user lock (`signedIn`), so it can't block the owner's own changes.
   const failures = new Map<string, { count: number; until: number }>();
 
   /** Checks the user's password, or sends 429 while locked / 401 when wrong. True when it matches. */
-  async function verifyPassword(reply: FastifyReply, user: User, password: string): Promise<boolean> {
-    const limits: [string, number][] = [[`${user.id}|${reply.request.ip}`, MAX_FAILS], [`${user.id}`, MAX_USER_FAILS]];
+  async function verifyPassword(reply: FastifyReply, user: User, password: string, signedIn = false): Promise<boolean> {
+    const limits: [string, number][] = [[`${user.id}|${reply.request.ip}`, MAX_FAILS]];
+    if (!signedIn) limits.push([`${user.id}`, MAX_USER_FAILS]);
     const counters = limits.map(([key]) => failures.get(key) ?? { count: 0, until: 0 });
     const until = Math.max(...counters.map((f) => f.until));
     if (until > Date.now()) {
@@ -224,7 +225,7 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
     if (!user) return unauthorized(reply);
     const password = str(body(req).password);
     if (!validPassword(password)) return reply.code(400).send({ error: 'invalid password' });
-    if (user.passwordHash && !(await verifyPassword(reply, user, str(body(req).currentPassword)))) return reply;
+    if (user.passwordHash && !(await verifyPassword(reply, user, str(body(req).currentPassword), true))) return reply;
     db.setPasswordHash(user.id, await hashPassword(password));
     return publicUser(db.getUser(user.id)!);
   });
