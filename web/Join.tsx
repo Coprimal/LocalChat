@@ -81,7 +81,7 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
             className="input"
             value={displayName}
             onChange={(e) => edit(setDisplayName, e.target.value)}
-            placeholder="e.g. Anh Thư"
+            placeholder="e.g. Thi"
             maxLength={64}
             autoComplete="nickname"
             autoFocus
@@ -100,7 +100,7 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
               onChange={(e) => {
                 edit<string | null>(setTypedHandle, handleFromName(e.target.value));
               }}
-              placeholder="handle"
+              placeholder="thi"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

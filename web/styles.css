@@ -138,7 +138,7 @@ pre {
   min-height: 40px;
   padding: 0 var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -416,8 +416,6 @@ select {
   align-self: center;
   width: 120px;
   height: 120px;
-  border-radius: 28px;
-  box-shadow: var(--shadow);
 }
 
 .join-title {
@@ -484,7 +482,6 @@ select {
   .join-logo {
     width: 96px;
     height: 96px;
-    border-radius: 22px;
   }
 }
 
