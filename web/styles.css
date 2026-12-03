@@ -1313,6 +1313,21 @@ a.menu-item {
   margin-left: auto;
 }
 
+.pane-github {
+  flex: none;
+  margin-left: auto;
+}
+
+.pane-actions + .pane-github {
+  margin-left: 0;
+}
+
+.pane-github-corner {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-sm);
+}
+
 .pane-back {
   display: none;
   margin-left: calc(-1 * var(--space-xs));
