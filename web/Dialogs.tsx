@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { emit, type Conversation, type PublicUser } from './api.ts';
+import { avatarUrl, emit, type Conversation, type PublicUser } from './api.ts';
 import { Avatar, conversationTitle } from './Sidebar.tsx';
 
 /* Generic in-app modal: Esc and a backdrop click close it; the first field gets the focus on open. */
@@ -149,7 +149,7 @@ function MemberPicker({
         <ul className="chips" aria-label="Selected members">
           {pickedUsers.map((u) => (
             <li className="chip" key={u.id}>
-              <Avatar name={u.displayName} colorKey={u.handle} size="sm" />
+              <Avatar name={u.displayName} colorKey={u.handle} size="sm" src={avatarUrl(u.avatar)} />
               <span className="chip-name">{u.displayName}</span>
               <button
                 className="chip-remove"
@@ -175,7 +175,7 @@ function MemberPicker({
             <li key={u.id}>
               <label className="pick-row">
                 <input type="checkbox" checked={picked.includes(u.id)} onChange={() => toggle(u.id)} />
-                <Avatar name={u.displayName} colorKey={u.handle} />
+                <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
                 <UserNames user={u} />
               </label>
             </li>
@@ -308,7 +308,7 @@ function NewMessageDialog({
                     disabled={busyId != null}
                     aria-busy={busyId === u.id}
                   >
-                    <Avatar name={u.displayName} colorKey={u.handle} />
+                    <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
                     <UserNames user={u} />
                     {busyId === u.id && <span className="spinner pick-spinner" aria-hidden="true" />}
                   </button>

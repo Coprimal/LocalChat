@@ -30,7 +30,7 @@ function refuse(error: string): never {
 }
 const room = (conversationId: number) => `conv:${conversationId}`;
 const userRoom = (userId: number) => `user:${userId}`;
-const publicOf = (u: User) => ({ id: u.id, handle: u.handle, displayName: u.displayName });
+const publicOf = (u: User) => ({ id: u.id, handle: u.handle, displayName: u.displayName, avatar: u.avatar });
 
 export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<AppEvents>) {
   const io = new Server(app.server, {

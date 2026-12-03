@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { emit, off, on, socket, type Conversation, type Message, type PublicUser, type SearchHit } from './api.ts';
+import { avatarUrl, emit, off, on, socket, type Conversation, type Message, type PublicUser, type SearchHit } from './api.ts';
 import { fold } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { Avatar, conversationTitle } from './Sidebar.tsx';
@@ -384,7 +384,7 @@ function MembersTab({
       <ul className="panel-list">
         {list.map((u) => (
           <li className="panel-item panel-member" key={u.id}>
-            <Avatar name={u.displayName} colorKey={u.handle} />
+            <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
             <span className="pick-names">
               <span className="pick-name">
                 {u.displayName}
@@ -414,7 +414,7 @@ function MembersTab({
 function HitHead({ user, time }: { user: PublicUser | undefined; time: number }) {
   return (
     <span className="panel-hit-head">
-      <Avatar name={user?.displayName ?? '?'} colorKey={user?.handle ?? '?'} size="sm" />
+      <Avatar name={user?.displayName ?? '?'} colorKey={user?.handle ?? '?'} size="sm" src={avatarUrl(user?.avatar)} />
       <strong>{user?.displayName ?? 'Unknown'}</strong>
       <span className="hint">{stamp(time)}</span>
     </span>

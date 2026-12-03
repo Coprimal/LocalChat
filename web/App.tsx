@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { emit, off, on, socket, type Conversation, type Me, type Message, type PublicUser } from './api.ts';
+import { avatarUrl, emit, off, on, socket, type Conversation, type Me, type Message, type PublicUser } from './api.ts';
 import { Composer, IS_MAC, keyLabel, type ComposeAction, type ComposerHandle } from './Composer.tsx';
 import { ConversationDialog, type DialogRequest } from './Dialogs.tsx';
 import { MessageList, type JumpTarget } from './MessageList.tsx';
@@ -98,7 +98,7 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
 
     const onUser = (u: PublicUser) => {
       setUsers((prev) => new Map(prev).set(u.id, u));
-      if (u.id === initialMe.id) setMe((m) => ({ ...m, handle: u.handle, displayName: u.displayName }));
+      if (u.id === initialMe.id) setMe((m) => ({ ...m, handle: u.handle, displayName: u.displayName, avatar: u.avatar }));
     };
     const onConv = (conv: Conversation) => setConversations((prev) => withConversation(prev, conv));
     const onRemoved = ({ conversationId }: { conversationId: number }) => {
@@ -616,7 +616,7 @@ function PaneTitle({ conv, me, users }: { conv: Conversation; me: Me; users: Map
           #
         </span>
       ) : (
-        <Avatar name={title} colorKey={partner?.handle ?? `conv:${conv.id}`} />
+        <Avatar name={title} colorKey={partner?.handle ?? `conv:${conv.id}`} src={avatarUrl(partner?.avatar)} />
       )}
       <div className="pane-title-text">
         <h2>{conv.kind === 'channel' ? conv.name : title}</h2>

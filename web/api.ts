@@ -44,6 +44,34 @@ export const updateMe = (displayName: string) => request<Me>('PATCH', '/api/me',
 export const setPassword = (password: string, currentPassword?: string) =>
   request<Me>('POST', '/api/password', { password, currentPassword });
 
+/** The URL of an avatar id, or null for none. */
+export const avatarUrl = (avatar: string | null | undefined) => (avatar ? `/api/avatar/${avatar}` : null);
+
+export async function uploadAvatar(image: Blob): Promise<Me> {
+  const form = new FormData();
+  form.append('file', image, 'avatar');
+  const res = await fetch('/api/me/avatar', { method: 'POST', credentials: 'same-origin', body: form });
+  const data: unknown = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as Me;
+}
+
+export const removeAvatar = () => request<Me>('DELETE', '/api/me/avatar');
+
+/** Centre-crops an image to a square of at most `size` px: WebP, or PNG where the browser can't encode WebP. */
+export async function squareImage(file: Blob, size = 256): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const out = Math.min(size, side);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = out;
+  canvas.getContext('2d')!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
+  bitmap.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/webp', 0.9),
+  );
+}
+
 /** Signs this device out: drops the socket first, so it does not try to reconnect. */
 export async function logout(): Promise<void> {
   disconnectSocket();

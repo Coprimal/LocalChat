@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import logoUrl from '../assets/logo_512.png';
-import { ApiError, getMe, logout, setPassword, updateMe, type Conversation, type Me, type PublicUser } from './api.ts';
+import {
+  ApiError,
+  avatarUrl,
+  getMe,
+  logout,
+  removeAvatar,
+  setPassword,
+  squareImage,
+  updateMe,
+  uploadAvatar,
+  type Conversation,
+  type Me,
+  type PublicUser,
+} from './api.ts';
 import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 
@@ -24,14 +37,26 @@ export function initials(name: string): string {
     .join('');
 }
 
-export function Avatar({ name, colorKey, size }: { name: string; colorKey: string; size?: 'sm' | 'lg' }) {
+/** The picture at `src` when set (an avatarUrl or a local preview), else coloured initials. */
+export function Avatar({
+  name,
+  colorKey,
+  size,
+  src,
+}: {
+  name: string;
+  colorKey: string;
+  size?: 'sm' | 'lg';
+  src?: string | null;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <span
       className={size ? `avatar avatar-${size}` : 'avatar'}
       style={{ '--avatar-bg': avatarColor(colorKey) } as CSSProperties}
       aria-hidden="true"
     >
-      {initials(name) || '?'}
+      {src && src !== failed ? <img src={src} alt="" onError={() => setFailed(src)} /> : initials(name) || '?'}
     </span>
   );
 }
@@ -139,6 +164,98 @@ function NameDialog({
   );
 }
 
+function PhotoDialog({
+  me,
+  onDone,
+  onClose,
+  onSignedOut,
+}: {
+  me: Me;
+  onDone: (me: Me) => void;
+  onClose: () => void;
+  onSignedOut: () => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<{ image: Blob; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (picked) return () => URL.revokeObjectURL(picked.url);
+  }, [picked]);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    try {
+      const image = await squareImage(file);
+      setPicked({ image, url: URL.createObjectURL(image) });
+    } catch {
+      setError("Can't read this image. Pick a PNG, JPEG, GIF or WebP.");
+    }
+  }
+
+  async function save(action: () => Promise<Me>) {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await action());
+    } catch (err) {
+      const message = messageOf(err);
+      if (message === null) return onSignedOut();
+      setError(err instanceof ApiError && err.status === 413 ? 'This image is too large.' : message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Profile photo" onClose={onClose}>
+      <div className="modal-form">
+        <div className="photo-edit">
+          <Avatar name={me.displayName} colorKey={me.handle} size="lg" src={picked?.url ?? avatarUrl(me.avatar)} />
+          <button className="btn" type="button" onClick={() => fileRef.current?.click()} autoFocus>
+            Choose photo
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            hidden
+            tabIndex={-1}
+            onChange={(e) => {
+              void pick(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          {me.avatar && !picked && (
+            <button className="btn btn-danger" type="button" onClick={() => save(removeAvatar)} disabled={busy}>
+              Remove
+            </button>
+          )}
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
+          <button className="btn" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => picked && save(() => uploadAvatar(picked.image))}
+            disabled={busy || !picked}
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function PasswordDialog({
   me,
   onDone,
@@ -230,7 +347,7 @@ function PasswordDialog({
 
 /* Current user menu */
 
-type MenuDialog = 'name' | 'password' | 'logout' | null;
+type MenuDialog = 'name' | 'photo' | 'password' | 'logout' | null;
 
 function UserMenu({
   me,
@@ -293,13 +410,13 @@ function UserMenu({
         aria-expanded={open}
         title={`${me.displayName} (@${me.handle})`}
       >
-        <Avatar name={me.displayName} colorKey={me.handle} />
+        <Avatar name={me.displayName} colorKey={me.handle} src={avatarUrl(me.avatar)} />
       </button>
 
       {open && (
         <div className="popover user-popover" role="menu">
           <div className="user-popover-head">
-            <Avatar name={me.displayName} colorKey={me.handle} />
+            <Avatar name={me.displayName} colorKey={me.handle} src={avatarUrl(me.avatar)} />
             <div className="user-popover-names">
               <strong>{me.displayName}</strong>
               <span className="hint">@{me.handle}</span>
@@ -307,6 +424,9 @@ function UserMenu({
           </div>
           <button className="menu-item" type="button" role="menuitem" onClick={() => pick('name')}>
             Change display name
+          </button>
+          <button className="menu-item" type="button" role="menuitem" onClick={() => pick('photo')}>
+            Change photo
           </button>
           <button className="menu-item" type="button" role="menuitem" onClick={() => pick('password')}>
             {me.hasPassword ? 'Change password' : 'Set a password'}
@@ -327,6 +447,7 @@ function UserMenu({
       )}
 
       {dialog === 'name' && <NameDialog me={me} onDone={done} onClose={close} onSignedOut={onSignedOut} />}
+      {dialog === 'photo' && <PhotoDialog me={me} onDone={done} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'password' && <PasswordDialog me={me} onDone={done} onRefresh={onMeChange} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'logout' && (
         <Modal title="Log out?" onClose={close}>
@@ -457,7 +578,7 @@ function ConversationItem({
           #
         </span>
       ) : (
-        <Avatar name={name} colorKey={partner?.handle ?? `conv:${conv.id}`} />
+        <Avatar name={name} colorKey={partner?.handle ?? `conv:${conv.id}`} src={avatarUrl(partner?.avatar)} />
       )}
       <span className="conv-text">
         <span className="conv-top">

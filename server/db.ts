@@ -10,9 +10,11 @@ export type User = {
   handle: string;
   displayName: string;
   passwordHash: string | null;
+  avatar: string | null;
   createdAt: number;
 };
-export type PublicUser = { id: number; handle: string; displayName: string };
+/** avatar: the file id under <dataDir>/avatars, new on every change (so it can be cached forever), or null. */
+export type PublicUser = { id: number; handle: string; displayName: string; avatar: string | null };
 export type ConversationKind = 'channel' | 'group' | 'dm';
 export type LastMessage = { id: number; userId: number; body: string; createdAt: number; deletedAt: number | null };
 export type Conversation = {
@@ -91,7 +93,8 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL,
   password_hash TEXT,
   created_at INTEGER NOT NULL,
-  freed_at INTEGER
+  freed_at INTEGER,
+  avatar TEXT
 );
 CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT PRIMARY KEY,
@@ -146,7 +149,7 @@ CREATE TABLE IF NOT EXISTS reactions (
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(norm, tokenize = 'unicode61 remove_diacritics 2');
 `;
 
-const USER_COLS = `id, handle, display_name AS displayName, password_hash AS passwordHash, created_at AS createdAt`;
+const USER_COLS = `id, handle, display_name AS displayName, password_hash AS passwordHash, avatar, created_at AS createdAt`;
 
 const CONV_SELECT = `
 SELECT c.id, c.kind, c.name, c.created_by AS createdBy, c.created_at AS createdAt,
@@ -194,6 +197,10 @@ export function openDb(dataDir: string) {
   const db = new DatabaseSync(join(dataDir, 'localchat.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // Databases made before avatars lack the column.
+  if (!(db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[]).some((c) => c.name === 'avatar')) {
+    db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+  }
 
   // Do not nest: a tx() function must not call another tx() function.
   function tx<T>(fn: () => T): T {
@@ -215,13 +222,15 @@ export function openDb(dataDir: string) {
       `SELECT ${USER_COLS} FROM users WHERE id = (SELECT user_id FROM devices WHERE token_hash = ?)`,
     ),
     listUsers: db.prepare(
-      `SELECT id, handle, display_name AS displayName FROM users ORDER BY display_name COLLATE NOCASE`,
+      `SELECT id, handle, display_name AS displayName, avatar FROM users ORDER BY display_name COLLATE NOCASE`,
     ),
     insertUser: db.prepare(`INSERT INTO users (handle, display_name, created_at) VALUES (?, ?, ?)`),
     setPassword: db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`),
     setDisplayName: db.prepare(`UPDATE users SET display_name = ? WHERE id = ?`),
+    setAvatar: db.prepare(`UPDATE users SET avatar = ? WHERE id = ?`),
+    avatarExists: db.prepare(`SELECT 1 FROM users WHERE avatar = ?`),
     freeUser: db.prepare(`UPDATE users SET password_hash = NULL, freed_at = ? WHERE id = ?`),
-    claimUser: db.prepare(`UPDATE users SET freed_at = NULL, display_name = ? WHERE id = ? AND freed_at IS NOT NULL AND password_hash IS NULL`),
+    claimUser: db.prepare(`UPDATE users SET freed_at = NULL, display_name = ?, avatar = NULL WHERE id = ? AND freed_at IS NOT NULL AND password_hash IS NULL`),
 
     insertDevice: db.prepare(`INSERT INTO devices (token_hash, user_id, created_at) VALUES (?, ?, ?)`),
     deleteDevice: db.prepare(`DELETE FROM devices WHERE token_hash = ?`),
@@ -339,6 +348,9 @@ export function openDb(dataDir: string) {
       }),
     setPasswordHash: (userId: number, hash: string) => run(q.setPassword, hash, userId) > 0,
     setDisplayName: (userId: number, displayName: string) => run(q.setDisplayName, displayName, userId) > 0,
+    setAvatar: (userId: number, avatar: string | null) => run(q.setAvatar, avatar, userId) > 0,
+    /** True when some user has this avatar id (a replaced or removed one is no longer served). */
+    avatarExists: (avatar: string) => q.avatarExists.get(avatar) !== undefined,
     createDevice,
     deleteDevice: (token: string) => run(q.deleteDevice, sha256(token)) > 0,
     /** Clears the password and devices of the user and marks it claimable. False when the handle does not exist. */
@@ -350,7 +362,7 @@ export function openDb(dataDir: string) {
         q.deleteUserDevices.run(user.id);
         return true;
       }),
-    /** Claims a handle freed by resetUser: sets the name, clears the mark and returns a new device token. */
+    /** Claims a handle freed by resetUser: sets the name, clears the mark and avatar, returns a new device token. */
     claimUser: (userId: number, displayName: string): string | undefined =>
       tx(() => (run(q.claimUser, displayName, userId) > 0 ? createDevice(userId) : undefined)),
 

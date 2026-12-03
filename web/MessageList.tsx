@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type TouchEvent,
 } from 'react';
-import { copyText, emit, type Me, type Message, type PublicUser } from './api.ts';
+import { avatarUrl, copyText, emit, type Me, type Message, type PublicUser } from './api.ts';
 import type { History } from './App.tsx';
 import { EmojiPopover } from './Composer.tsx';
 import { Modal } from './Dialogs.tsx';
@@ -466,7 +466,7 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
     <div className={className} data-mid={m.id}>
       <div className="msg-gutter">
         {first ? (
-          <Avatar name={name} colorKey={author?.handle ?? `user:${m.userId}`} />
+          <Avatar name={name} colorKey={author?.handle ?? `user:${m.userId}`} src={avatarUrl(author?.avatar)} />
         ) : (
           <time className="msg-side-time" dateTime={new Date(m.createdAt).toISOString()} title={fullTime(m.createdAt)}>
             {timeOf(m.createdAt)}

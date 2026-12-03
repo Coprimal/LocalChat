@@ -15,6 +15,11 @@ import { HANDLE_RE, handleFromName, openDb, type Db, type User } from './db.ts';
 export const COOKIE = 'lc_token';
 
 const INLINE_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+// Avatars: the file extension in the id gives the type served back. The web UI downscales to 256 px first.
+const AVATAR_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+const AVATAR_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+const AVATAR_ID_RE = /^[\w-]{22}\.(png|jpg|gif|webp)$/;
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 const BUILD_PAGE =
   '<!doctype html><meta charset="utf-8"><title>LocalChat</title>' +
   '<p>The web UI is not built. Run <code>pnpm build</code>, then restart the server.</p>';
@@ -60,6 +65,7 @@ export const publicUser = (u: User) => ({
   id: u.id,
   handle: u.handle,
   displayName: u.displayName,
+  avatar: u.avatar,
   hasPassword: u.passwordHash != null,
 });
 
@@ -104,7 +110,10 @@ function contentDisposition(kind: 'inline' | 'attachment', name: string): string
 export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadMB: number }) {
   const db = openDb(dataDir);
   const filesDir = join(dataDir, 'files');
+  const avatarsDir = join(dataDir, 'avatars');
   mkdirSync(filesDir, { recursive: true, mode: 0o700 });
+  mkdirSync(avatarsDir, { recursive: true, mode: 0o700 });
+  const dropAvatar = (avatar: string | null) => avatar && unlink(join(avatarsDir, avatar)).catch(() => {});
 
   const app = Fastify();
   const events = new EventEmitter<AppEvents>();
@@ -199,6 +208,7 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
     const token = db.claimUser(existing.id, displayName);
     if (token) {
       if (hash) db.setPasswordHash(existing.id, hash);
+      void dropAvatar(existing.avatar);
       events.emit('claim', existing.id);
       events.emit('user', db.getUser(existing.id)!);
       return signIn(reply, existing, token);
@@ -220,6 +230,64 @@ export function buildApp({ dataDir, maxUploadMB }: { dataDir: string; maxUploadM
     const updated = db.getUser(user.id)!;
     events.emit('user', updated);
     return publicUser(updated);
+  });
+
+  app.post('/api/me/avatar', async (req, reply) => {
+    const user = userOf(req);
+    if (!user) return unauthorized(reply);
+    const part = await req.file({ limits: { fileSize: AVATAR_MAX_BYTES, files: 1 } });
+    if (!part) return reply.code(400).send({ error: 'no file' });
+    const ext = AVATAR_EXT[part.mimetype.toLowerCase()];
+    if (!ext) {
+      part.file.resume();
+      return reply.code(400).send({ error: 'not an image' });
+    }
+    const avatar = `${randomBytes(16).toString('base64url')}.${ext}`;
+    const path = join(avatarsDir, avatar);
+    try {
+      await pipeline(part.file, createWriteStream(path));
+    } catch (err) {
+      await unlink(path).catch(() => {});
+      throw err;
+    }
+    if (part.file.truncated) {
+      await unlink(path).catch(() => {});
+      return reply.code(413).send({ error: 'file too large' });
+    }
+    // Reread: a parallel upload may have replaced the avatar since `user` was read.
+    const old = db.getUser(user.id)!.avatar;
+    db.setAvatar(user.id, avatar);
+    await dropAvatar(old);
+    const updated = db.getUser(user.id)!;
+    events.emit('user', updated);
+    return publicUser(updated);
+  });
+
+  app.delete('/api/me/avatar', async (req, reply) => {
+    const user = userOf(req);
+    if (!user) return unauthorized(reply);
+    if (user.avatar) {
+      db.setAvatar(user.id, null);
+      await dropAvatar(user.avatar);
+    }
+    const updated = db.getUser(user.id)!;
+    events.emit('user', updated);
+    return publicUser(updated);
+  });
+
+  app.get<{ Params: { id: string } }>('/api/avatar/:id', async (req, reply) => {
+    const { id } = req.params;
+    const path = join(avatarsDir, id);
+    if (!userOf(req) || !AVATAR_ID_RE.test(id) || !db.avatarExists(id) || !existsSync(path)) {
+      return reply.code(404).send({ error: 'not found' });
+    }
+    // The id changes with every new avatar, so a copy never goes stale.
+    return reply
+      .header('Content-Type', AVATAR_MIME[id.split('.')[1]])
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cache-Control', 'private, max-age=31536000, immutable')
+      .header('Content-Security-Policy', "default-src 'none'; sandbox")
+      .send(createReadStream(path));
   });
 
   app.post('/api/password', async (req, reply) => {

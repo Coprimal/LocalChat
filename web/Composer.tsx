@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import emojiDataUrl from 'emoji-picker-element-data/en/emojibase/data.json?url';
-import { ApiError, emit, off, on, upload, type Message, type PublicUser } from './api.ts';
+import { ApiError, avatarUrl, emit, off, on, upload, type Message, type PublicUser } from './api.ts';
 import { fold } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { Avatar } from './Sidebar.tsx';
@@ -610,7 +610,7 @@ export function Composer({
               onMouseEnter={() => setMentionIndex(i)}
               onClick={() => pickMention(u)}
             >
-              <Avatar name={u.displayName} colorKey={u.handle} size="sm" />
+              <Avatar name={u.displayName} colorKey={u.handle} size="sm" src={avatarUrl(u.avatar)} />
               <span className="mention-name">{u.displayName}</span>
               <span className="mention-handle">@{u.handle}</span>
             </li>
