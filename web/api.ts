@@ -50,10 +50,19 @@ export async function logout(): Promise<void> {
   await request<{ ok: true }>('POST', '/api/logout');
 }
 
-/** Uploads one file to a conversation; onProgress gets 0..1. Resolves with the (not yet attached) record. */
-export function upload(conversationId: number, file: File, onProgress?: (fraction: number) => void): Promise<Attachment> {
+/**
+ * Uploads one file to a conversation; onProgress gets 0..1, `signal` aborts it.
+ * Resolves with the (not yet attached) record.
+ */
+export function upload(
+  conversationId: number,
+  file: File,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
     xhr.open('POST', `/api/upload/${conversationId}`);
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => {

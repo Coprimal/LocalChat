@@ -43,7 +43,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 /* Helpers */
 
 /** Case- and diacritic-insensitive text (NFD, strip marks, đ→d, lowercase), as the server folds for search. */
-function fold(s: string): string {
+export function fold(s: string): string {
   return s
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

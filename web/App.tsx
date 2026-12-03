@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { emit, off, on, socket, type Conversation, type Me, type Message, type PublicUser } from './api.ts';
-import { Composer, type ComposeAction } from './Composer.tsx';
+import { Composer, IS_MAC, keyLabel, type ComposeAction, type ComposerHandle } from './Composer.tsx';
 import { ConversationDialog, type DialogRequest } from './Dialogs.tsx';
 import { MessageList, type JumpTarget } from './MessageList.tsx';
+import { Panel, type PanelTab } from './Panel.tsx';
 import { Avatar, conversationTitle, dmPartner, Sidebar } from './Sidebar.tsx';
 
 /**
@@ -41,6 +42,8 @@ function saveSelected(userId: number, id: number) {
   }
 }
 
+const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
+
 const lastOf = (m: Message): Conversation['lastMessage'] => ({
   id: m.id,
   userId: m.userId,
@@ -61,6 +64,11 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [action, setAction] = useState<ComposeAction | null>(null);
   const [target, setTarget] = useState<JumpTarget | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [panel, setPanel] = useState<PanelTab | null>(null);
+  const [searchFocus, setSearchFocus] = useState(0);
+  const dragDepth = useRef(0);
+  const composerRef = useRef<ComposerHandle>(null);
   const nonce = useRef(0);
   const inFlight = useRef(new Set<number>());
   // msg:new that arrive while a history request is pending (e.g. in the same polling payload as its ack).
@@ -155,6 +163,34 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
     };
   }, [initialMe.id]);
 
+  // Cmd+Shift+F (Apple) or Ctrl+Shift+F opens search anywhere (Cmd/Ctrl+K is Link inside the composer).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(IS_MAC ? e.metaKey : e.ctrlKey) || !e.shiftKey || e.altKey || e.isComposing) return;
+      if (e.key.toLowerCase() !== 'f' && e.code !== 'KeyF') return;
+      e.preventDefault();
+      setPanel('search');
+      setSearchFocus((n) => n + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Files dropped outside the conversation pane must not make the browser open them (and lose the drafts).
+  useEffect(() => {
+    const stop = (e: globalThis.DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', stop);
+    window.addEventListener('drop', stop);
+    return () => {
+      window.removeEventListener('dragover', stop);
+      window.removeEventListener('drop', stop);
+    };
+  }, []);
+
   const selected = selectedId == null ? undefined : conversations?.find((c) => c.id === selectedId);
 
   // A remembered or removed conversation that isn't ours: fall back to #general (desktop) or the list (mobile).
@@ -211,6 +247,31 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
     setConversations((prev) => withConversation(prev, conv));
     setDialog(null);
     select(conv.id);
+  }
+
+  /** A pin or search hit: the selection switches now, the jump follows once its window is loaded. */
+  function openMessage(id: number, messageId: number) {
+    const cached = cache.has(id);
+    select(id);
+    if (isMobile()) setPanel(null);
+    jumpTo(id, messageId).catch(() => {
+      // Nothing else loads it while the jump was in flight: offer the Retry instead of a stuck placeholder.
+      if (!cached) setFailed((prev) => new Set(prev).add(id));
+    });
+  }
+
+  /** Members' "Message": an existing DM opens at once, a new one after the server's ack. */
+  async function openDm(user: PublicUser) {
+    const existing = conversations?.find((c) => c.kind === 'dm' && c.memberIds.includes(user.id));
+    if (existing) select(existing.id);
+    else opened(await emit('conv:open-dm', { userId: user.id }));
+    if (isMobile()) setPanel(null);
+  }
+
+  /** Header buttons: open that tab, or close the panel when it is already showing. */
+  function togglePanel(tab: PanelTab) {
+    setPanel((p) => (p === tab ? null : tab));
+    if (tab === 'search') setSearchFocus((n) => n + 1);
   }
 
   function updated(conv: Conversation) {
@@ -288,15 +349,61 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
     });
   }
 
+  /** Up arrow in an empty composer: edit the last own message (not from a jumped-to window, which may miss it). */
+  function editLast(): boolean {
+    const h = selectedId == null ? undefined : cache.get(selectedId);
+    if (!h || h.hasNewer) return false;
+    const m = h.messages.findLast((x) => x.userId === me.id && x.deletedAt == null);
+    if (m) setAction({ kind: 'edit', message: m });
+    return m != null;
+  }
+
+  /* Files dragged over the conversation pane go to the composer. */
+
+  function onDragEnter(e: DragEvent) {
+    if (!selected || !hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current++;
+    setDragging(true);
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (!selected || !hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }
+
+  function onDragLeave() {
+    if (dragDepth.current === 0) return;
+    if (--dragDepth.current === 0) setDragging(false);
+  }
+
+  function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    composerRef.current?.addFiles([...e.dataTransfer.files]);
+  }
+
   const handles = useMemo(() => new Set([...users.values()].map((u) => u.handle.toLowerCase())), [users]);
   const history = selectedId == null ? undefined : cache.get(selectedId);
+  // Who can be mentioned: a channel's member list lags (joining doesn't push it), and every user is in it.
+  const members = useMemo(() => {
+    if (!selected) return [];
+    const list =
+      selected.kind === 'channel'
+        ? [...users.values()]
+        : selected.memberIds.flatMap((id) => users.get(id) ?? []);
+    return list.filter((u) => u.id !== me.id);
+  }, [selected, users, me.id]);
   const composeAction = action && action.message.conversationId === selectedId ? action : null;
   const placeholder = selected
     ? `Message ${selected.kind === 'channel' ? `#${selected.name}` : conversationTitle(selected, me.id, users)}`
     : 'Message';
 
   return (
-    <div className={paneOpen ? 'app pane-open' : 'app'}>
+    <div className={`app${paneOpen ? ' pane-open' : ''}${panel ? ' panel-open' : ''}`}>
       <Sidebar
         me={me}
         users={users}
@@ -309,7 +416,14 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
         onNew={(kind) => setDialog({ kind })}
       />
 
-      <main className="pane" aria-label="Conversation">
+      <main
+        className="pane"
+        aria-label="Conversation"
+        onDragEnter={onDragEnter}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
         {selectedId == null ? (
           <div className="pane-empty hint">Select a conversation</div>
         ) : (
@@ -325,35 +439,50 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
               ) : (
                 <span className="skeleton skeleton-line pane-title-skeleton" />
               )}
-              {selected?.kind === 'group' && (
+              {selected && (
                 <div className="pane-actions">
-                  <button
-                    className="btn btn-icon"
-                    type="button"
-                    onClick={() => setDialog({ kind: 'add-members', conversationId: selected.id })}
-                    aria-label="Add members"
-                    title="Add members"
-                  >
-                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                        <circle cx="8" cy="7" r="3" />
-                        <path d="M2.5 16.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M16 6v6M13 9h6" />
-                      </g>
-                    </svg>
-                  </button>
-                  <button
-                    className="btn btn-icon"
-                    type="button"
-                    onClick={() => setDialog({ kind: 'leave', conversationId: selected.id })}
-                    aria-label="Leave group"
-                    title="Leave group"
-                  >
-                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8" />
-                      </g>
-                    </svg>
-                  </button>
+                  <PanelButton tab="pins" label="Pinned messages" current={panel} onClick={togglePanel}>
+                    <path d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17" />
+                  </PanelButton>
+                  <PanelButton tab="search" label={`Search (${keyLabel('Mod+Shift+F')})`} current={panel} onClick={togglePanel}>
+                    <circle cx="8.5" cy="8.5" r="5" />
+                    <path d="m12.5 12.5 4.5 4.5" />
+                  </PanelButton>
+                  <PanelButton tab="members" label="Members" current={panel} onClick={togglePanel}>
+                    <circle cx="7.5" cy="7" r="3" />
+                    <path d="M2 16.5c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5M13 4.2a3 3 0 0 1 0 5.6M15 12.3c1.5.6 2.6 2 3 4.2" />
+                  </PanelButton>
+                  {selected.kind === 'group' && (
+                    <>
+                      <button
+                        className="btn btn-icon"
+                        type="button"
+                        onClick={() => setDialog({ kind: 'add-members', conversationId: selected.id })}
+                        aria-label="Add members"
+                        title="Add members"
+                      >
+                        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                          <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                            <circle cx="8" cy="7" r="3" />
+                            <path d="M2.5 16.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M16 6v6M13 9h6" />
+                          </g>
+                        </svg>
+                      </button>
+                      <button
+                        className="btn btn-icon"
+                        type="button"
+                        onClick={() => setDialog({ kind: 'leave', conversationId: selected.id })}
+                        aria-label="Leave group"
+                        title="Leave group"
+                      >
+                        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                          <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8" />
+                          </g>
+                        </svg>
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </header>
@@ -388,11 +517,15 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
             {selected && (
               <Composer
                 key={`composer:${selectedId}`}
+                ref={composerRef}
                 conversationId={selectedId}
                 placeholder={placeholder}
+                meId={me.id}
                 users={users}
+                members={members}
                 action={composeAction}
                 onCancelAction={() => setAction(null)}
+                onEditLast={editLast}
                 onSent={(m) => {
                   if (cache.get(m.conversationId)?.hasNewer) showLatest(m.conversationId);
                 }}
@@ -400,7 +533,30 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
             )}
           </>
         )}
+        {dragging && (
+          <div className="drop-overlay" aria-hidden="true">
+            <div className="drop-overlay-box">Drop files to attach them</div>
+          </div>
+        )}
       </main>
+
+      {panel && (
+        <Panel
+          tab={panel}
+          searchFocus={searchFocus}
+          conv={selected}
+          meId={me.id}
+          users={users}
+          conversations={conversations ?? []}
+          onTab={(tab) => {
+            setPanel(tab);
+            if (tab === 'search') setSearchFocus((n) => n + 1);
+          }}
+          onClose={() => setPanel(null)}
+          onOpenMessage={openMessage}
+          onOpenDm={openDm}
+        />
+      )}
 
       {dialog && (
         <ConversationDialog
@@ -414,6 +570,37 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
         />
       )}
     </div>
+  );
+}
+
+function PanelButton({
+  tab,
+  label,
+  current,
+  onClick,
+  children,
+}: {
+  tab: PanelTab;
+  label: string;
+  current: PanelTab | null;
+  onClick: (tab: PanelTab) => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      className="btn btn-icon"
+      type="button"
+      onClick={() => onClick(tab)}
+      aria-label={label}
+      aria-pressed={current === tab}
+      title={label}
+    >
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          {children}
+        </g>
+      </svg>
+    </button>
   );
 }
 

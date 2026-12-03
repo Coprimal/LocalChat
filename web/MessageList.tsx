@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { copyText, emit, type Me, type Message, type PublicUser } from './api.ts';
 import type { History } from './App.tsx';
+import { EmojiPopover } from './Composer.tsx';
 import { Modal } from './Dialogs.tsx';
 import { plainText, renderMarkdown } from './markdown.ts';
 import { Avatar } from './Sidebar.tsx';
@@ -88,6 +89,8 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   const [pickerId, setPickerId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
+  // The full emoji picker for "more reactions", next to the button that opened it.
+  const [morePick, setMorePick] = useState<{ m: Message; anchor: DOMRect; button: HTMLElement } | null>(null);
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
   const hasNewerRef = useRef(hasNewer);
   hasNewerRef.current = hasNewer;
@@ -182,11 +185,12 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
     if (el && hasMore && el.scrollHeight <= el.clientHeight) loadOlder();
   }, [messages, hasMore]);
 
-  // An open toolbar (long-press) or reaction picker closes on any press outside the toolbar.
+  // An open toolbar (long-press) or reaction picker closes on any press outside the toolbar
+  // (the full emoji picker, portaled to <body>, counts as inside).
   useEffect(() => {
     if (activeId == null && pickerId == null) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Element && e.target.closest('.msg-actions'))) closeMenus();
+      if (!(e.target instanceof Element && e.target.closest('.msg-actions, .emoji-popover'))) closeMenus();
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
@@ -217,6 +221,10 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
     },
     togglePicker(m) {
       setPickerId((id) => (id === m.id ? null : m.id));
+    },
+    more(m, button) {
+      // The quick picker stays open, so its "+" closes the full picker again.
+      setMorePick((cur) => (cur?.m.id === m.id ? null : { m, anchor: button.getBoundingClientRect(), button }));
     },
     reply(m) {
       closeMenus();
@@ -356,6 +364,18 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
         </div>
       )}
 
+      {morePick && (
+        <EmojiPopover
+          anchor={morePick.anchor}
+          toggle={{ current: morePick.button }}
+          onPick={(emoji) => {
+            setMorePick(null);
+            actions.react(morePick.m, emoji);
+          }}
+          onClose={() => setMorePick(null)}
+        />
+      )}
+
       {confirmDelete && (
         <Modal title="Delete message?" onClose={() => setConfirmDelete(null)}>
           <form
@@ -386,6 +406,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
 type RowActions = {
   react: (m: Message, emoji: string) => void;
   togglePicker: (m: Message) => void;
+  more: (m: Message, button: HTMLElement) => void;
   reply: (m: Message) => void;
   copy: (m: Message) => void;
   pin: (m: Message) => void;
@@ -566,6 +587,15 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
                   {emoji}
                 </button>
               ))}
+              <button
+                type="button"
+                className="quick-emoji quick-emoji-more"
+                onClick={(e) => actions.more(m, e.currentTarget)}
+                aria-label="More reactions"
+                title="More reactions"
+              >
+                +
+              </button>
             </div>
           )}
         </div>

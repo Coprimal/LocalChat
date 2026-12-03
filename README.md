@@ -1,2 +1,62 @@
-# LocalMess
-Quick chats between machines on the same network are easy: one host, others join, and everything stays local.
+<div align="center">
+
+<img src="assets/logo_512.png" width="128" alt="LocalChat logo">
+
+# LocalChat
+
+**Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else joins from a browser.**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Node 22.18+](https://img.shields.io/badge/node-%E2%89%A522.18-green)
+[![npm](https://img.shields.io/npm/v/localchat)](https://www.npmjs.com/package/localchat)
+
+</div>
+
+## Features
+
+- Groups and direct messages, in the browser, nothing to install for those who join.
+- Markdown, with a Copy button on each message.
+- Replies, @mentions, reactions, pins, edit and delete.
+- Files and images: pick, paste or drop.
+- Emoji picker and typing indicators.
+- Full-text search, including Vietnamese typed without accents.
+- Everything stays on the host machine.
+
+## Quick start
+
+On the host machine (Node 22.18 or later):
+
+```sh
+npx localchat
+```
+
+Then, on any device on the same network, open `http://localchat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
+
+## Options
+
+```text
+--port <n>          Port (default: 80, else 8080, else any free port)
+--name <name>       mDNS name, served as http://<name>.local (default: localchat)
+--data <dir>        Data folder (default: ~/.localchat)
+--max-upload <MB>   Largest upload in MB (default: 50)
+```
+
+`localchat reset-user <handle>` clears the password and devices of a handle, so it can be claimed again.
+
+## Data
+
+Messages, users and uploads live in `~/.localchat` (or the `--data` folder). Delete it to start over.
+
+## Notes
+
+- For a local network only: no accounts in the cloud, no internet needed.
+- Plain HTTP: anyone on the network can read the traffic. A password is optional; don't reuse a real one.
+- `.local` names may not resolve on some Windows or Android devices: use the IP URL instead.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT © [Coprimal](https://coprimal.dev)
