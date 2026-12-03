@@ -629,7 +629,9 @@ function PaneTitle({ conv, me, users }: { conv: Conversation; me: Me; users: Map
   const partner = conv.kind === 'dm' ? dmPartner(conv, me.id, users) : undefined;
   return (
     <div className="pane-title">
-      {conv.kind === 'channel' ? (
+      {conv.kind === 'channel' && conv.avatar ? (
+        <Avatar name={conv.name} colorKey={`conv:${conv.id}`} src={avatarUrl(conv.avatar)} />
+      ) : conv.kind === 'channel' ? (
         <span className="conv-icon" aria-hidden="true">
           #
         </span>

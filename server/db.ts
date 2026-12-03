@@ -23,6 +23,8 @@ export type Conversation = {
   name: string;
   createdBy: number | null;
   createdAt: number;
+  /** Channels only: the file id under <dataDir>/avatars (like a user's), or null for the "#". */
+  avatar: string | null;
   memberIds: number[];
   lastMessage: LastMessage | null;
 };
@@ -82,6 +84,7 @@ export type AdminConversation = {
   id: number;
   kind: 'channel' | 'group';
   name: string;
+  avatar: string | null;
   createdAt: number;
   members: number;
   messages: number;
@@ -135,7 +138,8 @@ CREATE TABLE IF NOT EXISTS conversations (
   name TEXT NOT NULL,
   dm_key TEXT UNIQUE,
   created_by INTEGER REFERENCES users(id),
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  avatar TEXT
 );
 CREATE TABLE IF NOT EXISTS members (
   conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -180,7 +184,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(norm, tokenize = 'uni
 const USER_COLS = `id, handle, display_name AS displayName, password_hash AS passwordHash, avatar, created_at AS createdAt`;
 
 const CONV_SELECT = `
-SELECT c.id, c.kind, c.name, c.created_by AS createdBy, c.created_at AS createdAt,
+SELECT c.id, c.kind, c.name, c.created_by AS createdBy, c.created_at AS createdAt, c.avatar,
   (SELECT json_group_array(user_id) FROM members WHERE conversation_id = c.id) AS memberIds,
   (SELECT json_object('id', id, 'userId', user_id, 'body', substr(body, 1, 120), 'createdAt', created_at, 'deletedAt', deleted_at)
      FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1) AS lastMessage
@@ -225,9 +229,11 @@ export function openDb(dataDir: string) {
   const db = new DatabaseSync(join(dataDir, 'localchat.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
-  // Databases made before avatars lack the column.
-  if (!(db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[]).some((c) => c.name === 'avatar')) {
-    db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+  // Databases made before avatars (of users, then of channels) lack the column.
+  for (const table of ['users', 'conversations']) {
+    if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === 'avatar')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN avatar TEXT`);
+    }
   }
 
   // Do not nest: a tx() function must not call another tx() function.
@@ -264,7 +270,7 @@ export function openDb(dataDir: string) {
     setPassword: db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`),
     setDisplayName: db.prepare(`UPDATE users SET display_name = ? WHERE id = ?`),
     setAvatar: db.prepare(`UPDATE users SET avatar = ? WHERE id = ?`),
-    avatarExists: db.prepare(`SELECT 1 FROM users WHERE avatar = ?`),
+    avatarExists: db.prepare(`SELECT 1 FROM users WHERE avatar = ?1 UNION ALL SELECT 1 FROM conversations WHERE avatar = ?1`),
     freeUser: db.prepare(`UPDATE users SET password_hash = NULL, freed_at = ? WHERE id = ?`),
     claimUser: db.prepare(`UPDATE users SET freed_at = NULL, display_name = ?, avatar = NULL WHERE id = ? AND freed_at IS NOT NULL AND password_hash IS NULL`),
 
@@ -289,13 +295,14 @@ export function openDb(dataDir: string) {
     ),
     convIdsOfUser: db.prepare(`SELECT conversation_id AS id FROM members WHERE user_id = ?`),
     adminConvs: db.prepare(
-      `SELECT c.id, c.kind, c.name, c.created_at AS createdAt,
+      `SELECT c.id, c.kind, c.name, c.avatar, c.created_at AS createdAt,
          (SELECT count(*) FROM members WHERE conversation_id = c.id) AS members,
          (SELECT count(*) FROM messages WHERE conversation_id = c.id AND deleted_at IS NULL) AS messages
        FROM conversations c WHERE c.kind != 'dm' ORDER BY c.kind = 'group', c.name COLLATE NOCASE`,
     ),
     channelByName: db.prepare(`SELECT id FROM conversations WHERE kind = 'channel' AND name = ?`),
     renameChannel: db.prepare(`UPDATE conversations SET name = ? WHERE id = ? AND kind = 'channel'`),
+    setChannelAvatar: db.prepare(`UPDATE conversations SET avatar = ? WHERE id = ? AND kind = 'channel'`),
     deleteConv: db.prepare(`DELETE FROM conversations WHERE id = ?`),
     convAttachmentIds: db.prepare(`SELECT id FROM attachments WHERE conversation_id = ?`),
     ftsDeleteConv: db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE conversation_id = ?)`),
@@ -414,7 +421,7 @@ export function openDb(dataDir: string) {
     setPasswordHash: (userId: number, hash: string) => run(q.setPassword, hash, userId) > 0,
     setDisplayName: (userId: number, displayName: string) => run(q.setDisplayName, displayName, userId) > 0,
     setAvatar: (userId: number, avatar: string | null) => run(q.setAvatar, avatar, userId) > 0,
-    /** True when some user has this avatar id (a replaced or removed one is no longer served). */
+    /** True when some user or channel has this avatar id (a replaced or removed one is no longer served). */
     avatarExists: (avatar: string) => q.avatarExists.get(avatar) !== undefined,
     createDevice,
     deleteDevice: (token: string) => run(q.deleteDevice, sha256(token)) > 0,
@@ -490,6 +497,8 @@ export function openDb(dataDir: string) {
         if (other && other.id !== id) return false;
         return run(q.renameChannel, name, id) > 0;
       }),
+    /** False when it is not a channel. */
+    setChannelAvatar: (id: number, avatar: string | null) => run(q.setChannelAvatar, avatar, id) > 0,
     /** Deletes a conversation with its messages. Returns the ids of its attachment files (to unlink), or undefined. */
     deleteConversation: (id: number): string[] | undefined =>
       tx(() => {

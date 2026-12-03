@@ -144,6 +144,30 @@ export function buildApp({
   mkdirSync(avatarsDir, { recursive: true, mode: 0o700 });
   const dropAvatar = (avatar: string | null) => avatar && unlink(join(avatarsDir, avatar)).catch(() => {});
 
+  /** Stores the uploaded image as a new avatar file and returns its id, or sends the error and returns undefined. */
+  async function saveAvatar(req: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+    const part = await req.file({ limits: { fileSize: AVATAR_MAX_BYTES, files: 1 } });
+    if (!part) return void reply.code(400).send({ error: 'no file' });
+    const ext = AVATAR_EXT[part.mimetype.toLowerCase()];
+    if (!ext) {
+      part.file.resume();
+      return void reply.code(400).send({ error: 'not an image' });
+    }
+    const avatar = `${randomBytes(16).toString('base64url')}.${ext}`;
+    const path = join(avatarsDir, avatar);
+    try {
+      await pipeline(part.file, createWriteStream(path));
+    } catch (err) {
+      await unlink(path).catch(() => {});
+      throw err;
+    }
+    if (part.file.truncated) {
+      await unlink(path).catch(() => {});
+      return void reply.code(413).send({ error: 'file too large' });
+    }
+    return avatar;
+  }
+
   const app = Fastify();
   const events = new EventEmitter<AppEvents>();
   app.register(fastifyCookie);
@@ -320,25 +344,8 @@ export function buildApp({
   app.post('/api/me/avatar', async (req, reply) => {
     const user = userOf(req);
     if (!user) return unauthorized(reply);
-    const part = await req.file({ limits: { fileSize: AVATAR_MAX_BYTES, files: 1 } });
-    if (!part) return reply.code(400).send({ error: 'no file' });
-    const ext = AVATAR_EXT[part.mimetype.toLowerCase()];
-    if (!ext) {
-      part.file.resume();
-      return reply.code(400).send({ error: 'not an image' });
-    }
-    const avatar = `${randomBytes(16).toString('base64url')}.${ext}`;
-    const path = join(avatarsDir, avatar);
-    try {
-      await pipeline(part.file, createWriteStream(path));
-    } catch (err) {
-      await unlink(path).catch(() => {});
-      throw err;
-    }
-    if (part.file.truncated) {
-      await unlink(path).catch(() => {});
-      return reply.code(413).send({ error: 'file too large' });
-    }
+    const avatar = await saveAvatar(req, reply);
+    if (!avatar) return reply;
     // Reread: a parallel upload may have replaced the avatar since `user` was read.
     const old = db.getUser(user.id)!.avatar;
     db.setAvatar(user.id, avatar);
@@ -459,7 +466,7 @@ export function buildApp({
       .send(createReadStream(path));
   });
 
-  registerAdmin(app, { db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, dropAvatar, relocate, relocateError });
+  registerAdmin(app, { db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, saveAvatar, dropAvatar, relocate, relocateError });
 
   app.setNotFoundHandler((req, reply) => {
     const path = req.url.split('?')[0];

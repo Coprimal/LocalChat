@@ -614,7 +614,9 @@ function ConversationItem({
       onClick={() => onSelect(conv.id)}
       aria-current={selected ? 'page' : undefined}
     >
-      {conv.kind === 'channel' ? (
+      {conv.kind === 'channel' && conv.avatar ? (
+        <Avatar name={conv.name} colorKey={`conv:${conv.id}`} src={avatarUrl(conv.avatar)} />
+      ) : conv.kind === 'channel' ? (
         <span className="conv-icon" aria-hidden="true">
           #
         </span>

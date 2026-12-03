@@ -91,6 +91,8 @@ export type AdminOptions = {
   filesDir: string;
   avatarsDir: string;
   maxUploadMB: number;
+  /** Stores an uploaded avatar image and returns its id, or sends the error and returns undefined. */
+  saveAvatar: (req: FastifyRequest, reply: FastifyReply) => Promise<string | undefined>;
   dropAvatar: (avatar: string | null) => unknown;
   /** Moves the data to another folder and restarts the server there; missing when the server can't (tests). */
   relocate?: (path: string) => void;
@@ -217,6 +219,40 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
         const files = db.deleteConversation(conv.id) ?? [];
         events.emit('convRemoved', conv.id);
         await Promise.all(files.map((id) => unlink(join(o.filesDir, id)).catch(() => {})));
+        await o.dropAvatar(conv.avatar);
+        return { ok: true };
+      });
+
+      // Any channel, #general too, can have its own picture in place of the "#".
+      const channelOf = (req: FastifyRequest<{ Params: { id: string } }>) => {
+        const conv = db.getConversation(numId(req.params.id));
+        return conv?.kind === 'channel' ? conv : undefined;
+      };
+
+      admin.post<{ Params: { id: string } }>('/channels/:id/avatar', async (req, reply) => {
+        if (!channelOf(req)) return notFound(reply);
+        const avatar = await o.saveAvatar(req, reply);
+        if (!avatar) return reply;
+        // Reread: the channel may have been deleted, or got another picture, during the upload.
+        const conv = channelOf(req);
+        if (!conv) {
+          await o.dropAvatar(avatar);
+          return notFound(reply);
+        }
+        db.setChannelAvatar(conv.id, avatar);
+        await o.dropAvatar(conv.avatar);
+        events.emit('conv', conv.id);
+        return { ok: true, avatar };
+      });
+
+      admin.delete<{ Params: { id: string } }>('/channels/:id/avatar', async (req, reply) => {
+        const conv = channelOf(req);
+        if (!conv) return notFound(reply);
+        if (conv.avatar) {
+          db.setChannelAvatar(conv.id, null);
+          await o.dropAvatar(conv.avatar);
+          events.emit('conv', conv.id);
+        }
         return { ok: true };
       });
 

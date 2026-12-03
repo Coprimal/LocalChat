@@ -58,13 +58,14 @@ export const setPassword = (password: string, currentPassword?: string) =>
 /** The URL of an avatar id, or null for none. */
 export const avatarUrl = (avatar: string | null | undefined) => (avatar ? `/api/avatar/${avatar}` : null);
 
-export async function uploadAvatar(image: Blob): Promise<Me> {
+/** Uploads the user's photo, or another avatar (a channel's on the admin page) at `path`. */
+export async function uploadAvatar<T = Me>(image: Blob, path = '/api/me/avatar'): Promise<T> {
   const form = new FormData();
   form.append('file', image, 'avatar');
-  const res = await fetch('/api/me/avatar', { method: 'POST', credentials: 'same-origin', body: form });
+  const res = await fetch(path, { method: 'POST', credentials: 'same-origin', body: form });
   const data: unknown = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data);
-  return data as Me;
+  return data as T;
 }
 
 export const removeAvatar = () => request<Me>('DELETE', '/api/me/avatar');

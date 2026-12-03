@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import logoUrl from '../assets/logo_512.png';
 import type { AdminConversation, AdminUser } from '../server/db.ts';
-import { ApiError, avatarUrl, request, type Message } from './api.ts';
+import { ApiError, avatarUrl, request, squareImage, uploadAvatar, type Message } from './api.ts';
 import { Modal } from './Dialogs.tsx';
 import { Avatar } from './Sidebar.tsx';
 
@@ -344,6 +344,11 @@ function ChannelsTab() {
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  // The channel whose photo the file picker sets, and the one uploading.
+  const photoFor = useRef<number | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState<number | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   if (!data) return <Loading error={error} onRetry={reload} />;
 
   const channels = data.filter((c) => c.kind === 'channel');
@@ -362,6 +367,31 @@ function ChannelsTab() {
       setCreateError(messageOf(err));
     }
     setCreating(false);
+  }
+
+  function choosePhoto(id: number) {
+    photoFor.current = id;
+    fileRef.current?.click();
+  }
+
+  async function setPhoto(id: number, file: File) {
+    setPhotoError(null);
+    setUploading(id);
+    let image: Blob | undefined;
+    try {
+      image = await squareImage(file);
+    } catch {
+      setPhotoError("Can't read this image. Pick a PNG, JPEG, GIF or WebP.");
+    }
+    if (image) {
+      try {
+        await uploadAvatar(image, `/api/admin/channels/${id}/avatar`);
+        reload();
+      } catch (err) {
+        setPhotoError(err instanceof ApiError && err.status === 413 ? 'This image is too large.' : messageOf(err));
+      }
+    }
+    setUploading(null);
   }
 
   const meta = (c: AdminConversation) =>
@@ -388,53 +418,93 @@ function ChannelsTab() {
           </button>
         </form>
         {createError && <p className="error">{createError}</p>}
+        {photoError && <p className="error">{photoError}</p>}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          hidden
+          tabIndex={-1}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file && photoFor.current != null) void setPhoto(photoFor.current, file);
+            e.target.value = '';
+          }}
+        />
         <ul className="admin-list">
           {channels.map((c) => (
             <li className="admin-row" key={c.id}>
-              <span className="admin-hash" aria-hidden="true">
-                #
-              </span>
+              {c.avatar ? (
+                <Avatar name={c.name} colorKey={`conv:${c.id}`} src={avatarUrl(c.avatar)} />
+              ) : (
+                <span className="admin-hash" aria-hidden="true">
+                  #
+                </span>
+              )}
               <div className="admin-row-main">
                 <div className="admin-row-title">
                   <strong>{c.name}</strong>
                 </div>
                 <div className="admin-row-meta">{meta(c)}</div>
               </div>
-              {c.name !== 'general' && (
-                <div className="admin-row-actions">
+              <div className="admin-row-actions">
+                <button className="btn" type="button" onClick={() => choosePhoto(c.id)} disabled={uploading === c.id}>
+                  {uploading === c.id ? 'Uploading…' : c.avatar ? 'Change photo' : 'Set photo'}
+                </button>
+                {c.avatar && (
                   <button
                     className="btn"
                     type="button"
                     onClick={() =>
                       act({
-                        title: `Rename #${c.name}`,
-                        action: 'Save',
-                        field: { label: 'Channel name', initial: c.name },
-                        onClose: () => setDialog(null),
-                        run: (n) => request('PATCH', `/api/admin/channels/${c.id}`, { name: n }),
-                      })
-                    }
-                  >
-                    Rename
-                  </button>
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() =>
-                      act({
-                        title: `Delete #${c.name}`,
-                        text: `Its ${c.messages.toLocaleString()} messages and files are deleted for everyone. This can't be undone.`,
-                        action: 'Delete',
+                        title: 'Remove photo',
+                        text: `Remove the photo of #${c.name}? The channel shows "#" again.`,
+                        action: 'Remove',
                         danger: true,
                         onClose: () => setDialog(null),
-                        run: () => request('DELETE', `/api/admin/channels/${c.id}`),
+                        run: () => request('DELETE', `/api/admin/channels/${c.id}/avatar`),
                       })
                     }
                   >
-                    Delete
+                    Remove photo
                   </button>
-                </div>
-              )}
+                )}
+                {c.name !== 'general' && (
+                  <>
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        act({
+                          title: `Rename #${c.name}`,
+                          action: 'Save',
+                          field: { label: 'Channel name', initial: c.name },
+                          onClose: () => setDialog(null),
+                          run: (n) => request('PATCH', `/api/admin/channels/${c.id}`, { name: n }),
+                        })
+                      }
+                    >
+                      Rename
+                    </button>
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        act({
+                          title: `Delete #${c.name}`,
+                          text: `Its ${c.messages.toLocaleString()} messages and files are deleted for everyone. This can't be undone.`,
+                          action: 'Delete',
+                          danger: true,
+                          onClose: () => setDialog(null),
+                          run: () => request('DELETE', `/api/admin/channels/${c.id}`),
+                        })
+                      }
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
             </li>
           ))}
         </ul>
