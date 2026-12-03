@@ -2024,19 +2024,24 @@ select {
   color: var(--color-muted);
 }
 
-/* Attachments: images in a fixed-height box (no layout jump when they load), other files as rows */
+/* Attachments: every file type gets the same small tile (no layout jump when images load) */
 
 .msg-files {
+  --attach-w: 120px;
+  --attach-h: 80px;
+
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-xs);
   margin-top: var(--space-2xs);
 }
 
 .msg-image {
   display: block;
-  width: min(360px, 100%);
-  height: 240px;
+  width: min(var(--attach-w), 100%);
+  height: var(--attach-h);
+  cursor: zoom-in;
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -2051,11 +2056,13 @@ select {
 }
 
 .file-card {
-  max-width: min(360px, 100%);
+  position: relative;
+  width: min(var(--attach-w), 100%);
+  height: var(--attach-h);
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-xs);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -2072,8 +2079,8 @@ select {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius);
   background: var(--color-paper-3);
   color: var(--color-ink-2);
@@ -2081,12 +2088,14 @@ select {
 
 .file-text {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
 }
 
 .file-name {
   overflow: hidden;
+  font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -2099,8 +2108,84 @@ select {
 }
 
 .file-download {
-  flex: none;
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-sm);
   color: var(--color-muted);
+}
+
+/* Image viewer: one attachment as large as the window allows */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-md) var(--space-lg);
+  padding: max(var(--space-md), var(--safe-top)) var(--space-md) max(var(--space-lg), var(--safe-bottom));
+  background: oklch(10% 0.01 260 / 0.86);
+}
+
+.lightbox-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  padding: var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.lightbox-bar .btn {
+  text-decoration: none;
+}
+
+.lightbox-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lightbox-size {
+  flex: none;
+  margin-right: var(--space-xs);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius);
+}
+
+.lightbox-img.loading {
+  position: absolute;
+  opacity: 0;
+}
+
+.lightbox-spinner {
+  border-color: oklch(100% 0 0 / 0.25);
+  border-top-color: oklch(100% 0 0 / 0.8);
 }
 
 /* Reactions */

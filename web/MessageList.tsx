@@ -89,6 +89,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   const [pickerId, setPickerId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
+  const [viewing, setViewing] = useState<AttachmentInfo | null>(null);
   // The full emoji picker for "more reactions", next to the button that opened it.
   const [morePick, setMorePick] = useState<{ m: Message; anchor: DOMRect; button: HTMLElement } | null>(null);
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
@@ -249,6 +250,10 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
     jump(id) {
       onJump(id).catch(() => showToast("Couldn't load that message"));
     },
+    view(a) {
+      closeMenus();
+      setViewing(a);
+    },
   };
 
   /* Long-press on touch opens the toolbar of that message. */
@@ -376,6 +381,8 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
         />
       )}
 
+      {viewing && <ImageViewer a={viewing} onClose={() => setViewing(null)} />}
+
       {confirmDelete && (
         <Modal title="Delete message?" onClose={() => setConfirmDelete(null)}>
           <form
@@ -413,6 +420,7 @@ type RowActions = {
   edit: (m: Message) => void;
   remove: (m: Message) => void;
   jump: (messageId: number) => void;
+  view: (a: AttachmentInfo) => void;
 };
 
 type RowProps = {
@@ -519,13 +527,26 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
           <div className="msg-files">
             {m.attachments.map((a) =>
               INLINE_IMAGES.has(a.mime) ? (
-                <a className="msg-image" key={a.id} href={fileUrl(a)} target="_blank" rel="noopener noreferrer" title={a.name}>
+                <a
+                  className="msg-image"
+                  key={a.id}
+                  href={fileUrl(a)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={a.name}
+                  onClick={(e) => {
+                    // A modified click still opens the image in a new tab.
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    actions.view(a);
+                  }}
+                >
                   <img src={fileUrl(a)} alt={a.name} loading="lazy" decoding="async" />
                 </a>
               ) : (
                 <a className="file-card" key={a.id} href={fileUrl(a)} download={a.name} title={`Download ${a.name}`}>
                   <span className="file-icon" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24">
+                    <svg width="18" height="18" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
                         <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
                         <path d="M14 3v5h5" />
@@ -612,6 +633,61 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, ac
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** One image, as large as the window allows; Esc, the backdrop or ✕ closes it. */
+function ImageViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void }) {
+  const [loaded, setLoaded] = useState(false);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    closeBtn.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
+
+  return (
+    <div
+      className="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={a.name}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="lightbox-bar">
+        <span className="lightbox-name">{a.name}</span>
+        <span className="lightbox-size">{formatSize(a.size)}</span>
+        <a className="btn" href={fileUrl(a)} target="_blank" rel="noopener noreferrer">
+          Open
+        </a>
+        <a className="btn" href={fileUrl(a)} download={a.name}>
+          Download
+        </a>
+        <button ref={closeBtn} className="btn btn-icon" type="button" onClick={onClose} aria-label="Close" title="Close (Esc)">
+          ✕
+        </button>
+      </div>
+      <div className="lightbox-stage" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        {!loaded && <div className="spinner lightbox-spinner" aria-hidden="true" />}
+        <img
+          className={loaded ? 'lightbox-img' : 'lightbox-img loading'}
+          src={fileUrl(a)}
+          alt={a.name}
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(true)}
+        />
+      </div>
     </div>
   );
 }
