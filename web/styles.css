@@ -389,8 +389,7 @@ select {
 .splash-logo {
   width: 96px;
   height: 96px;
-  border-radius: 22px;
-  box-shadow: var(--shadow);
+  filter: drop-shadow(var(--shadow));
 }
 
 /* Join screen */
@@ -627,7 +626,6 @@ select {
 .sidebar-logo {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
 }
 
 .sidebar-title {
