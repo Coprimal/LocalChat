@@ -14,6 +14,8 @@ import { EmojiPopover } from './Composer.tsx';
 import { Modal } from './Dialogs.tsx';
 import { plainText, renderMarkdown } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
+import { previewKind } from './preview.ts';
+import { DocPreview } from './DocPreview.tsx';
 import { Avatar } from './Sidebar.tsx';
 
 /** A message to scroll to and highlight; a new nonce scrolls again to the same message. */
@@ -386,7 +388,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
         />
       )}
 
-      {viewing && <ImageViewer a={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <FileViewer a={viewing} onClose={() => setViewing(null)} />}
 
       {confirmDelete && (
         <Modal title="Delete message?" onClose={() => setConfirmDelete(null)}>
@@ -552,7 +554,19 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
                   <img src={fileUrl(a)} alt={a.name} loading="lazy" decoding="async" />
                 </a>
               ) : (
-                <a className="file-card" key={a.id} href={fileUrl(a)} download={a.name} title={`Download ${a.name}`}>
+                <a
+                  className="file-card"
+                  key={a.id}
+                  href={fileUrl(a)}
+                  download={a.name}
+                  title={previewKind(a.name, a.mime) ? a.name : `Download ${a.name}`}
+                  onClick={(e) => {
+                    // A modified click, or a file the page can't show, still downloads.
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !previewKind(a.name, a.mime)) return;
+                    e.preventDefault();
+                    actions.view(a);
+                  }}
+                >
                   <span className="file-icon" aria-hidden="true">
                     <svg width="18" height="18" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -645,9 +659,14 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
   );
 }
 
-/** One image, as large as the window allows; Esc, the backdrop or ✕ closes it. */
-function ImageViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void }) {
+/** One image or document, as large as the window allows; Esc, the backdrop or ✕ closes it. */
+function FileViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void }) {
   const [loaded, setLoaded] = useState(false);
+  const image = INLINE_IMAGES.has(a.mime);
+  const kind = image ? null : previewKind(a.name, a.mime);
+  // Images open from the server; a PDF from its own copy in the page (DocPreview).
+  const [docUrl, setDocUrl] = useState<string | null>(null);
+  const openUrl = image ? fileUrl(a) : docUrl;
   const closeBtn = useRef<HTMLButtonElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -677,9 +696,11 @@ function ImageViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void })
       <div className="lightbox-bar">
         <span className="lightbox-name">{a.name}</span>
         <span className="lightbox-size">{formatSize(a.size)}</span>
-        <a className="btn" href={fileUrl(a)} target="_blank" rel="noopener noreferrer">
-          Open
-        </a>
+        {openUrl && (
+          <a className="btn" href={openUrl} target="_blank" rel="noopener noreferrer">
+            Open
+          </a>
+        )}
         <a className="btn" href={fileUrl(a)} download={a.name}>
           Download
         </a>
@@ -688,14 +709,20 @@ function ImageViewer({ a, onClose }: { a: AttachmentInfo; onClose: () => void })
         </button>
       </div>
       <div className="lightbox-stage" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        {!loaded && <div className="spinner lightbox-spinner" aria-hidden="true" />}
-        <img
-          className={loaded ? 'lightbox-img' : 'lightbox-img loading'}
-          src={fileUrl(a)}
-          alt={a.name}
-          onLoad={() => setLoaded(true)}
-          onError={() => setLoaded(true)}
-        />
+        {kind ? (
+          <DocPreview url={fileUrl(a)} name={a.name} kind={kind} size={a.size} onOpenUrl={setDocUrl} />
+        ) : (
+          <>
+            {!loaded && <div className="spinner lightbox-spinner" aria-hidden="true" />}
+            <img
+              className={loaded ? 'lightbox-img' : 'lightbox-img loading'}
+              src={fileUrl(a)}
+              alt={a.name}
+              onLoad={() => setLoaded(true)}
+              onError={() => setLoaded(true)}
+            />
+          </>
+        )}
       </div>
     </div>
   );

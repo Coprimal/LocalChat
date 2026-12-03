@@ -2198,6 +2198,79 @@ a.menu-item {
   border-top-color: oklch(100% 0 0 / 0.8);
 }
 
+/* Document viewer: text, CSV, JSON, PDF and Word files, read in the page (DocPreview.tsx) */
+
+.doc-view {
+  width: min(960px, 100%);
+  height: 100%;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.doc-center {
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+  text-align: center;
+}
+
+.doc-frame {
+  overflow: hidden;
+  background: #fff;
+}
+
+.doc-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.doc-text {
+  margin: 0;
+  padding: var(--space-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.doc-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-table th,
+.doc-table td {
+  max-width: 32em;
+  padding: var(--space-2xs) var(--space-xs);
+  border-right: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-table th {
+  position: sticky;
+  top: 0;
+  background: var(--color-paper-2);
+  font-weight: 600;
+}
+
+.doc-note {
+  padding: var(--space-xs) var(--space-md);
+  font-size: var(--text-xs);
+}
+
 /* Reactions */
 
 .reactions {
@@ -3329,7 +3402,8 @@ emoji-picker {
 }
 
 .lightbox-bar,
-.lightbox-img {
+.lightbox-img,
+.doc-view {
   transition:
     opacity var(--dur-short) var(--ease-out),
     transform var(--dur-short) var(--ease-out);
@@ -3420,6 +3494,11 @@ emoji-picker {
     transform: translateY(-8px);
   }
 
+  .doc-view {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
   .toast {
     opacity: 0;
     transform: translate(-50%, 8px);
@@ -3462,8 +3541,14 @@ emoji-picker {
 
 .is-leaving,
 .is-leaving .modal,
-.is-leaving .lightbox-img {
+.is-leaving .lightbox-img,
+.is-leaving .doc-view {
   transition-duration: var(--dur-exit);
+}
+
+/* A copied frame would load its page again (a revoked PDF): it leaves blank. */
+.is-leaving iframe {
+  visibility: hidden;
 }
 
 .is-cloning,
@@ -3483,6 +3568,7 @@ emoji-picker {
 
 .is-leaving .modal,
 .is-leaving .lightbox-img,
+.is-leaving .doc-view,
 .popover.is-leaving {
   opacity: 0;
   transform: scale(0.96);
@@ -3546,6 +3632,7 @@ emoji-picker {
   .modal,
   .lightbox-bar,
   .lightbox-img,
+  .doc-view,
   .popover,
   .emoji-popover,
   .msg-react-picker,
@@ -3578,6 +3665,7 @@ emoji-picker {
   .msg-actions,
   .is-leaving .modal,
   .is-leaving .lightbox-img,
+  .is-leaving .doc-view,
   .popover.is-leaving,
   .panel.is-leaving {
     transform: none;
