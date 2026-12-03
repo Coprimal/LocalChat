@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LocalChat: chat with everyone on your Wi-Fi</title>
+    <meta
+      name="description"
+      content="One command hosts a chat server on your computer. Everyone on the same network joins from a browser. No accounts, no cloud, no internet needed to chat."
+    />
+    <meta property="og:title" content="LocalChat: chat with everyone on your Wi-Fi" />
+    <meta
+      property="og:description"
+      content="Run npx @coprimal/localchat on one computer. Everyone else on the network opens a link and chats."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="logo.png" />
+    <meta name="theme-color" content="#fcfcfe" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#top" aria-label="LocalChat home">
+        <img src="logo.png" alt="" width="28" height="28" />
+        <span>LocalChat</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a class="gh" href="https://github.com/Coprimal/LocalChat" aria-label="LocalChat on GitHub">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+            />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span> No accounts · No cloud · No internet needed to chat</p>
+        <h1>Chat with everyone<br />on your Wi-Fi.</h1>
+        <p class="lede">
+          Run one command on a computer. Everyone else on the network opens a link in their browser and starts
+          talking.
+        </p>
+
+        <div class="cmd" data-copy="npx @coprimal/localchat">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code>npx @coprimal/localchat</code>
+          <button type="button" class="copy" aria-label="Copy the command npx @coprimal/localchat">
+            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+            </svg>
+            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <span class="copy-label">Copy</span>
+          </button>
+        </div>
+        <p class="cmd-note">
+          Needs Node 22.18+ on the host. Then open <code>http://localchat.local</code> on any device.
+          <a href="#demo" class="try-link">Or try it right here ↓</a>
+        </p>
+      </section>
+
+      <!-- The signature: a laptop and a phone talking through the host -->
+      <section class="stage" id="demo" aria-label="Live demo">
+        <p class="stage-tag">
+          <span class="live" aria-hidden="true"></span> Demo: runs only in this page, nothing is sent anywhere
+        </p>
+
+        <div class="net">
+          <!-- Laptop: interactive -->
+          <figure class="device laptop">
+            <figcaption><span>Laptop</span> any browser</figcaption>
+            <div class="screen">
+              <div class="bar" aria-hidden="true">
+                <i></i><i></i><i></i>
+                <span class="url">localchat.local</span>
+              </div>
+
+              <form class="join" id="join" autocomplete="off">
+                <h2>Join LocalChat</h2>
+                <p>Pick a name. That's the whole sign-up.</p>
+                <label>
+                  <span>Your name</span>
+                  <input id="name" name="name" maxlength="24" placeholder="e.g. Thi" required />
+                </label>
+                <button type="submit" class="btn">Join #general</button>
+              </form>
+
+              <div class="chat" id="chat-laptop" hidden>
+                <div class="chat-head">
+                  <span class="hash" aria-hidden="true">#</span>
+                  <div>
+                    <strong>general</strong>
+                    <small><span class="members">3</span> members</small>
+                  </div>
+                </div>
+                <ol class="msgs" aria-live="polite"></ol>
+                <p class="typing" aria-hidden="true"></p>
+                <form class="composer" id="composer" autocomplete="off">
+                  <input id="msg" maxlength="280" placeholder="Message #general" aria-label="Message #general" />
+                  <button type="submit" class="send" aria-label="Send">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" /></svg>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </figure>
+
+          <div class="link" data-side="left" aria-hidden="true"><span class="pulse"></span></div>
+
+          <!-- Host: the real startup block from server/cli.ts -->
+          <figure class="device host">
+            <figcaption><span>Host</span> the computer that runs it</figcaption>
+            <div class="term" aria-label="Terminal output of npx @coprimal/localchat">
+              <pre id="term"></pre>
+            </div>
+          </figure>
+
+          <div class="link" data-side="right" aria-hidden="true"><span class="pulse"></span></div>
+
+          <!-- Phone: mirrors the conversation -->
+          <figure class="device phone" aria-hidden="true">
+            <figcaption><span>Phone</span> scanned the QR code</figcaption>
+            <div class="screen">
+              <div class="notch"></div>
+              <div class="chat" id="chat-phone">
+                <div class="chat-head">
+                  <span class="hash">#</span>
+                  <div>
+                    <strong>general</strong>
+                    <small><span class="members">3</span> members</small>
+                  </div>
+                </div>
+                <ol class="msgs"></ol>
+                <p class="typing"></p>
+                <div class="composer fake"><span>Message #general</span></div>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section class="how" id="how">
+        <h2>Three steps. The first one is the only install.</h2>
+        <ol class="steps">
+          <li>
+            <span class="n">1</span>
+            <h3>Run it on one computer</h3>
+            <p><code>npx @coprimal/localchat</code> starts the server and prints its addresses and a QR code.</p>
+          </li>
+          <li>
+            <span class="n">2</span>
+            <h3>Open it on any device</h3>
+            <p>
+              <code>http://localchat.local</code>, the IP address it prints, or scan the QR code. Phones, tablets and
+              laptops all work in the browser.
+            </p>
+          </li>
+          <li>
+            <span class="n">3</span>
+            <h3>Pick a name and chat</h3>
+            <p>No sign-up. Add a password if you want to use your name from another browser.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="features" id="features">
+        <h2>Everything a team chat needs</h2>
+        <ul class="grid">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16" /></svg>
+            <h3>Channels, groups, DMs</h3>
+            <p>Talk to the whole room, a few people, or one.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16v12H4z" />
+              <path d="M7 15V9l2.5 3L12 9v6M16 9v6m-2-2l2 2 2-2" />
+            </svg>
+            <h3>Markdown</h3>
+            <p>Bold, lists, code blocks, with a Copy button on each message.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 14L4 9l5-5" />
+              <path d="M4 9h10a6 6 0 0 1 6 6v5" />
+            </svg>
+            <h3>Replies, mentions, reactions</h3>
+            <p>Plus pins, and editing or deleting your own messages.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.5 3.5 0 0 1 5 5L10.5 19a2 2 0 0 1-3-3L15 8.5" />
+            </svg>
+            <h3>Files and images</h3>
+            <p>Paste, drop or pick. Preview PDF, Word, CSV, JSON and text in the page.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
+            <h3>Search</h3>
+            <p>Full-text, and it finds Vietnamese typed without accents.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M9 10h.01M15 10h.01M8.5 14a4 4 0 0 0 7 0" />
+            </svg>
+            <h3>Emoji and typing dots</h3>
+            <p>An emoji picker that works offline, and who is typing.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="13" rx="2" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+            <h3>Admin page on the host</h3>
+            <p>Users, channels, messages and the data folder, at <code>localhost/admin</code>.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            <h3>Optional passwords</h3>
+            <p>Claim a name across browsers. The host can reset one with a command.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="local">
+        <div class="local-copy">
+          <h2>Your network. Your data.</h2>
+          <ul>
+            <li><strong>No internet needed to chat.</strong> Once it runs, the host and the devices only need the same network.</li>
+            <li>
+              <strong>Everything stays on the host.</strong> Messages, users and files live in
+              <code>~/.localchat</code>, or in a folder that iCloud Drive, Google Drive, Dropbox or OneDrive syncs.
+            </li>
+            <li>
+              <strong>Plain HTTP, said plainly.</strong> Anyone on the same network can read the traffic. Use it with
+              people you trust.
+            </li>
+          </ul>
+        </div>
+        <div class="rings" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <img src="logo.png" alt="" width="72" height="72" />
+        </div>
+      </section>
+
+      <section class="cta">
+        <h2>Start the room.</h2>
+        <div class="cmd" data-copy="npx @coprimal/localchat">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code>npx @coprimal/localchat</code>
+          <button type="button" class="copy" aria-label="Copy the command npx @coprimal/localchat">
+            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+            </svg>
+            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <span class="copy-label">Copy</span>
+          </button>
+        </div>
+        <p class="cmd-note">
+          Options such as <code>--port</code>, <code>--name</code> and <code>--data</code> are in the
+          <a href="https://github.com/Coprimal/LocalChat#options">README</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>MIT · by <a href="https://coprimal.dev">Coprimal</a></span>
+      <a href="https://github.com/Coprimal/LocalChat">GitHub</a>
+      <a href="https://github.com/Coprimal/LocalChat/blob/main/CHANGELOG.md">Changelog</a>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
