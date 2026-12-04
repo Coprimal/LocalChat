@@ -4,6 +4,7 @@ mod autostart;
 mod protocol;
 mod supervisor;
 mod tray;
+mod update;
 
 use single_instance::SingleInstance;
 use std::fs;
@@ -13,23 +14,33 @@ use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray::{Action, Dot, Tray};
 use tray_icon::menu::MenuEvent;
+use update::Updater;
 
 pub enum AppEvent {
     Sidecar(supervisor::Msg),
     Menu(MenuEvent),
+    Update(update::Msg),
+    Tick,
 }
 
 fn main() {
+    // Runs Velopack's install/update hooks (it may exit here). No apply at startup: it would run
+    // before the single-instance check, beside a running first instance and its server.
+    velopack::VelopackApp::build()
+        .set_auto_apply_on_startup(false)
+        .run();
+
     let dir = dirs::config_dir().unwrap_or_default().join("LocalChat");
     let _ = fs::create_dir_all(&dir);
     let url_file = dir.join("url");
 
-    // macOS locks a file (so the name is a path), Linux binds an abstract socket, Windows opens a named mutex.
+    // macOS locks this file and Linux binds an abstract socket named after it: the path holds the
+    // user's home, so each user has their own lock. Windows opens a named mutex, already per session.
     // `run` below never returns, so the lock is held until the process exits.
-    let lock_name = if cfg!(target_os = "macos") {
-        dir.join("instance.lock").to_string_lossy().into_owned()
-    } else {
+    let lock_name = if cfg!(windows) {
         "dev.coprimal.localchat".to_string()
+    } else {
+        dir.join("instance.lock").to_string_lossy().into_owned()
     };
     let instance = SingleInstance::new(&lock_name).ok();
     if instance.as_ref().is_some_and(|i| !i.is_single()) {
@@ -61,6 +72,13 @@ fn main() {
     {
         supervisor.log(&format!("[app] start at login: {err}"));
     }
+    let mut updater = if translocated {
+        None
+    } else {
+        Updater::new(event_loop.create_proxy())
+            .inspect_err(|err| supervisor.log(&format!("[update] off: {err}")))
+            .ok()
+    };
     let mut tray: Option<Tray> = None;
 
     event_loop.run(move |event, _, control_flow| {
@@ -68,7 +86,11 @@ fn main() {
         match event {
             // The tray must be created once the loop runs (macOS, and tao's GTK thread on Linux).
             Event::NewEvents(StartCause::Init) => {
-                tray = Some(Tray::new(autostart::is_enabled(), !translocated));
+                tray = Some(Tray::new(
+                    autostart::is_enabled(),
+                    !translocated,
+                    updater.is_some(),
+                ));
                 supervisor.start();
             }
             Event::UserEvent(AppEvent::Sidecar(msg)) => {
@@ -76,6 +98,16 @@ fn main() {
                 supervisor.handle(msg);
                 if let (false, State::Running { urls, .. }) = (was_running, supervisor.state()) {
                     let _ = fs::write(&url_file, &urls.local);
+                }
+            }
+            Event::UserEvent(AppEvent::Update(msg)) => {
+                if let Some(u) = &mut updater {
+                    u.handle(msg, &supervisor);
+                }
+            }
+            Event::UserEvent(AppEvent::Tick) => {
+                if let Some(u) = &mut updater {
+                    u.tick(&mut supervisor);
                 }
             }
             Event::UserEvent(AppEvent::Menu(event)) => {
@@ -92,8 +124,16 @@ fn main() {
                         // muda already toggled the check: show the real state instead.
                         t.set_autostart(autostart::is_enabled());
                     }
+                    Some(Action::Update) => {
+                        if let Some(u) = &mut updater {
+                            u.click(&mut supervisor);
+                        }
+                    }
                     Some(Action::Quit) => {
                         supervisor.stop();
+                        if let Some(u) = &updater {
+                            u.on_quit(&supervisor);
+                        }
                         *control_flow = ControlFlow::Exit;
                     }
                     None => {}
@@ -103,8 +143,11 @@ fn main() {
             Event::LoopDestroyed => supervisor.stop(),
             _ => return,
         }
+        if let Some(u) = &mut updater {
+            u.note(supervisor.state());
+        }
         if let Some(t) = &tray {
-            refresh(t, &supervisor, translocated);
+            refresh(t, &supervisor, translocated, updater.as_ref());
         }
     });
 }
@@ -115,7 +158,7 @@ fn open(supervisor: &Supervisor, url: impl Fn(&protocol::Urls) -> &String) {
     }
 }
 
-fn refresh(tray: &Tray, supervisor: &Supervisor, translocated: bool) {
+fn refresh(tray: &Tray, supervisor: &Supervisor, translocated: bool, updater: Option<&Updater>) {
     let status = match supervisor.state() {
         _ if translocated => "Move LocalChat to Applications".to_string(),
         State::Starting => "Starting…".to_string(),
@@ -134,7 +177,15 @@ fn refresh(tray: &Tray, supervisor: &Supervisor, translocated: bool) {
         matches!(supervisor.state(), State::Running { .. }),
         supervisor.is_active(),
     );
-    if let Some(version) = supervisor.version() {
-        tray.set_version(version);
+    // The installed app's version; the sidecar's (package.json) only in a dev run.
+    if let Some(version) = updater
+        .map(Updater::version)
+        .or_else(|| supervisor.version().map(str::to_string))
+    {
+        tray.set_version(&version);
+    }
+    if let Some(u) = updater {
+        let (text, enabled) = u.label();
+        tray.set_update(&text, enabled);
     }
 }

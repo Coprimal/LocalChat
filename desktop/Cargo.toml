@@ -19,6 +19,10 @@ serde_json = "1.0.154"
 single-instance = "0.3.3"
 tao = "0.38.0"
 tray-icon = "0.28.0"
+# Exact pin: the `vpk` CLI that packs the app must be the same version.
+velopack = "=1.2.161"
+# Same parser velopack uses to tell an HTTP source from a folder.
+url = "2.5"
 
 # keep identical to ~/.cargo/config.toml
 [profile.dev]

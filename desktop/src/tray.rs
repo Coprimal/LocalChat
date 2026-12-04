@@ -10,6 +10,7 @@ pub enum Action {
     OpenAdmin,
     StartStop,
     Autostart,
+    Update,
     Quit,
 }
 
@@ -32,17 +33,20 @@ pub struct Tray {
     start_stop: MenuItem,
     autostart: CheckMenuItem,
     version: MenuItem,
+    update: MenuItem,
     quit: MenuItem,
 }
 
 impl Tray {
-    pub fn new(autostart_on: bool, autostart_allowed: bool) -> Self {
+    /// `updates`: show the update item (not in a dev run or a translocated app).
+    pub fn new(autostart_on: bool, autostart_allowed: bool, updates: bool) -> Self {
         let status = MenuItem::new("Starting…", false, None);
         let open = MenuItem::new("Open chat", false, None);
         let admin = MenuItem::new("Admin", false, None);
         let start_stop = MenuItem::new("Stop server", true, None);
         let autostart = CheckMenuItem::new("Start at login", autostart_allowed, autostart_on, None);
         let version = MenuItem::new("LocalChat", false, None);
+        let update = MenuItem::new("Check for updates", false, None);
         let quit = MenuItem::new("Quit", true, None);
 
         let menu = Menu::new();
@@ -56,9 +60,13 @@ impl Tray {
             &autostart,
             &PredefinedMenuItem::separator(),
             &version,
-            &quit,
         ])
         .expect("tray menu");
+        // muda cannot hide an item: leave it out when updates are off.
+        if updates {
+            menu.append(&update).expect("tray menu");
+        }
+        menu.append(&quit).expect("tray menu");
 
         let logo = image::load_from_memory_with_format(
             include_bytes!("../icons/tray.png"),
@@ -84,6 +92,7 @@ impl Tray {
             start_stop,
             autostart,
             version,
+            update,
             quit,
         }
     }
@@ -94,6 +103,7 @@ impl Tray {
             id if id == self.admin.id() => Action::OpenAdmin,
             id if id == self.start_stop.id() => Action::StartStop,
             id if id == self.autostart.id() => Action::Autostart,
+            id if id == self.update.id() => Action::Update,
             id if id == self.quit.id() => Action::Quit,
             _ => return None,
         })
@@ -122,6 +132,11 @@ impl Tray {
 
     pub fn set_version(&self, version: &str) {
         self.version.set_text(format!("LocalChat {version}"));
+    }
+
+    pub fn set_update(&self, text: &str, enabled: bool) {
+        self.update.set_text(text);
+        self.update.set_enabled(enabled);
     }
 
     pub fn set_autostart(&self, on: bool) {
