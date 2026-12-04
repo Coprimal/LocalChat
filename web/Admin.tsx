@@ -912,8 +912,8 @@ export default function Admin() {
           <div className="spinner" role="status" aria-label="Loading" />
         ) : access === 'denied' ? (
           <p className="admin-denied">
-            The admin page opens only on the computer that runs LocalChat, at <code>http://localhost/admin</code> (add
-            the port if the server printed one).
+            The admin page opens only on the computer that runs LocalChat, at <code>http://localhost/admin</code> or
+            <code>http://chat.local/admin</code> (add the port if the server printed one).
           </p>
         ) : (
           <>

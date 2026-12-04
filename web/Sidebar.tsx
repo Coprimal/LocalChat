@@ -509,11 +509,11 @@ function UserMenu({
             </button>
           )}
           {adminLink && (
-            // In a new tab, at localhost: the admin page opens only there (not at the network address of this page).
+            // In a new tab, at the same host as this page, so the chat and the admin page share it.
             <a
               className="menu-item"
               role="menuitem"
-              href={`http://localhost${location.port ? `:${location.port}` : ''}/admin`}
+              href="/admin"
               target="_blank"
               rel="noopener"
               onClick={() => setOpen(false)}

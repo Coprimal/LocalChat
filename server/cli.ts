@@ -95,6 +95,7 @@ async function serve() {
   if (!/^[a-z0-9]([a-z0-9-]{0,50}[a-z0-9])?$/i.test(opts.name)) fail(`Invalid --name: ${opts.name}`);
 
   const { buildApp } = await import('./app.ts');
+  const { setOwnName } = await import('./admin.ts');
   const { attachSocket } = await import('./socket.ts');
   const { lanAddresses, startMdns, urlSuffix } = await import('./mdns.ts');
   const { copyData, hasData, resolveDataDir, setDataDir } = await import('./storage.ts');
@@ -133,6 +134,7 @@ async function serve() {
   }
   const port = (app.server.address() as AddressInfo).port;
   const mdns = await startMdns(opts.name.toLowerCase());
+  setOwnName(mdns.name);
 
   // From the admin page: stop, copy the data unless the folder already has some, start again there, and only then
   // remember it. On any failure the server starts again on the old folder, and the admin page shows why.

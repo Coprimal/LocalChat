@@ -11,7 +11,20 @@ const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
   root: 'web',
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // Vite takes an extensionless URL for a module: /admin would serve web/Admin.tsx (case-insensitive disk) as code.
+      // Serve the page instead; the browser keeps /admin, which main.tsx reads.
+      name: 'admin-page',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (/^\/admin\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/';
+          next();
+        });
+      },
+    },
+  ],
   server: {
     host: true,
     port: 5173,
