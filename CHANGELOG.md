@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.0 (2026-12-04)
+
+- LocalChat is now a desktop app: install it once and it sits in the menu bar or system tray, runs the server in the background, starts at login and shows its status and the chat address. Downloads for macOS (Apple silicon and Intel), Windows and Linux (x64 and arm64) are on the releases page. ([#f011924](https://github.com/Coprimal/LocalChat/commit/f011924), [#8efa013](https://github.com/Coprimal/LocalChat/commit/8efa013))
+- The app updates itself from GitHub Releases: it checks at launch and every 6 hours, and installs when no chat tab is open. ([#f011924](https://github.com/Coprimal/LocalChat/commit/f011924))
+- Uninstalling on Windows also removes the start-at-login entry. ([#8096837](https://github.com/Coprimal/LocalChat/commit/8096837))
+- On Linux the app restarts correctly after an update. ([#0592ac4](https://github.com/Coprimal/LocalChat/commit/0592ac4))
+- LocalChat is no longer published to npm, so `npx @coprimal/localchat` stops working: install the desktop app instead. ([#35aed07](https://github.com/Coprimal/LocalChat/commit/35aed07))
+
 ## v1.0.7 (2026-12-04)
 
 - The file viewer colours code by language, in light and dark mode. Large files (over 512 KB) and plain text such as `.txt` and `.log` stay uncoloured. ([#8191bf9](https://github.com/Coprimal/LocalChat/commit/8191bf9))
