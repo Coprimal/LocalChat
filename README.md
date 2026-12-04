@@ -4,11 +4,10 @@
 
 # LocalChat
 
-Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else joins from a browser.
+Chat with everyone on your Wi-Fi: one app hosts a chat server, everyone else joins from a browser.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Node 22.18+](https://img.shields.io/badge/node-%E2%89%A522.18-green)
-[![npm](https://img.shields.io/npm/v/@coprimal/localchat)](https://www.npmjs.com/package/@coprimal/localchat)
+[![Release](https://img.shields.io/github/v/release/Coprimal/LocalChat)](https://github.com/Coprimal/LocalChat/releases/latest)
 
 </div>
 
@@ -22,19 +21,29 @@ Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else
 - Full-text search that tolerates typos, including Vietnamese typed without accents.
 - Everything stays on the host machine.
 
-## Quick start
+## Download
 
-On the host machine (Node 22.18 or later):
+Install LocalChat on the host machine:
 
-```sh
-npx -y @coprimal/localchat@latest
-```
+| System                | Download                                                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| macOS (Apple silicon) | [LocalChat-osx-arm64-Portable.zip](https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-arm64-Portable.zip) |
+| macOS (Intel)         | [LocalChat-osx-x64-Portable.zip](https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-x64-Portable.zip)     |
+| Windows (x64)         | [LocalChat-win-x64-Setup.exe](https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-win-x64-Setup.exe)           |
+| Linux (x64)           | [LocalChat-linux-x64.AppImage](https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-x64.AppImage)         |
+| Linux (ARM64)         | [LocalChat-linux-arm64.AppImage](https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-arm64.AppImage)     |
 
-`@latest` runs the newest version each time, and `-y` skips npx's install prompt.
+- macOS: unzip it and drag LocalChat to Applications before the first launch.
+- Windows: if SmartScreen warns, click More info › Run anyway, then allow the firewall prompt so other devices can connect.
+- Linux: `chmod +x` the AppImage, then run it. On GNOME, the tray icon may need the AppIndicator extension.
 
-Then, on any device on the same network, open `http://chat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
+LocalChat lives in the menu bar (macOS) or the tray, with no window. It updates itself and starts at login (turn that off with Start at login in its menu). Nobody else installs anything.
 
-The terminal prints every address:
+## Use
+
+On any device on the same network, open `http://chat.local`, or the host's IP URL. Pick a name and chat.
+
+The tray menu shows the address ("Running at http://chat.local"), opens the chat (Open chat) and the admin page (Admin), and can stop the server or check for updates. The IP URLs are listed on the admin page's overview.
 
 | Who               | Open                                        |
 | ----------------- | ------------------------------------------- |
@@ -44,30 +53,19 @@ The terminal prints every address:
 
 Port 80 is used when it is free; otherwise LocalChat takes 8080 (or any free port) and every address gets it, such as `http://chat.local:8080`. If another LocalChat already answers to `chat.local`, this one becomes `chat-2.local`.
 
-## Options
-
-```text
---port <n>          Port (default: 80, else 8080, else any free port)
---name <name>       mDNS name, served as http://<name>.local (default: chat)
---data <dir>        Data folder (default: ~/.localchat)
---max-upload <MB>   Largest upload in MB (default: 50)
-```
-
-`localchat reset-user <handle>` clears the password and devices of a handle, so it can be claimed again.
-
 ## Admin page
 
-On the host machine, open `http://localhost/admin` (add the port if the server printed one). It opens only there, at `localhost`, `127.0.0.1` or the machine's own IP address: other devices, and the host itself through a `*.local` name such as `http://chat.local`, are refused. The chat's menu links to it.
+On the host machine, click Admin in the tray menu, or open `http://localhost/admin` (add the port if the menu's address has one). It opens only there, at `localhost`, `127.0.0.1` or the machine's own IP address: other devices, and the host itself through a `*.local` name such as `http://chat.local`, are refused. The chat's menu links to it.
 
 - Overview: counts, disk use, network URLs.
 - Users: rename, remove a photo, sign out everywhere (names with a password), reset a name.
 - Channels: create, rename and delete channels (everyone is in every channel). `#general` stays.
 - Messages: read and delete messages in channels and groups. Direct messages are not shown.
-- Storage: move the data to another folder, such as one that iCloud Drive, Google Drive, Dropbox or OneDrive syncs. LocalChat copies the data there, restarts on the same port, and remembers the folder in `location.json` inside `--data`.
+- Storage: move the data to another folder, such as one that iCloud Drive, Google Drive, Dropbox or OneDrive syncs. LocalChat copies the data there, restarts on the same port, and remembers the folder in `location.json` inside `~/.localchat`.
 
 ## Data
 
-Messages, users and uploads live in `~/.localchat` (or the `--data` folder), or in the folder picked on the admin page. Delete it to start over.
+Messages, users and uploads live in `~/.localchat`, or in the folder picked on the admin page. Delete it to start over.
 
 In a synced folder, run only one LocalChat on it at a time, and keep the folder downloaded on the host. If the folder is missing at start (drive not mounted), LocalChat stops instead of starting empty.
 

@@ -1,7 +1,8 @@
 {
   "name": "@coprimal/localchat",
   "version": "1.1.0",
-  "description": "Chat with everyone on your Wi-Fi: one command hosts a LAN chat server with a web UI.",
+  "private": true,
+  "description": "Chat with everyone on your Wi-Fi: a desktop app hosts a LAN chat server with a web UI.",
   "keywords": [
     "chat",
     "lan",
@@ -9,8 +10,7 @@
     "wifi",
     "self-hosted",
     "mdns",
-    "messaging",
-    "cli"
+    "messaging"
   ],
   "license": "MIT",
   "author": "Coprimal (https://coprimal.dev)",
@@ -27,15 +27,6 @@
     "node": ">=22.18"
   },
   "packageManager": "pnpm@12.26.0",
-  "bin": {
-    "localchat": "dist/cli.js"
-  },
-  "files": [
-    "dist"
-  ],
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:server": "node --watch-path=server --disable-warning=ExperimentalWarning server/cli.ts --port 3000 --name chat-dev --data .localchat-dev",
@@ -45,9 +36,7 @@
     "smoke:sea": "node scripts/smoke-sea.mjs",
     "package:app": "node scripts/package-app.mjs",
     "typecheck": "tsc",
-    "test": "node --test --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"web/**/*.test.ts\"",
-    "check:package": "node scripts/check-package.mjs",
-    "prepublishOnly": "pnpm build && pnpm check:package"
+    "test": "node --test --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"web/**/*.test.ts\""
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

@@ -16,8 +16,6 @@ pnpm typecheck     # type-check server and web
 
 Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and announces `chat-dev.local`, so it never touches `~/.localchat`. Other devices on the network open `http://chat-dev.local:5173` or `http://<your IP>:5173` (the terminal prints them).
 
-`pnpm check:package` checks what `npm publish` would upload (run `pnpm build` first).
-
 ## Cargo build cache
 
 The desktop tray app (`desktop/`, Rust) builds on an external SSD to free space on the internal disk. A repo-root `.cargo/config.toml` (gitignored, one per machine) sends every Cargo build there: `cargo build`, `cargo test`, `cargo clippy`, rust-analyzer and the release build:
@@ -46,7 +44,7 @@ Unplug and replug: macOS mounts the volume at `/Volumes/Thi2TB` again. The path 
 
 ## Desktop app
 
-The desktop app is a windowless Rust tray app (`desktop/`) that runs the server as a sidecar: `localchat-server`, a Node single executable application built from `server/`. Velopack installs it and updates it from GitHub Releases. The npm CLI is unchanged. How it all works (updates, the release pipeline, signing, the secrets and how to rotate them) is in [desktop/README.md](desktop/README.md).
+The desktop app is a windowless Rust tray app (`desktop/`) that runs the server as a sidecar: `localchat-server`, a Node single executable application built from `server/`. Velopack installs it and updates it from GitHub Releases. How it all works (updates, the release pipeline, signing, the secrets and how to rotate them) is in [desktop/README.md](desktop/README.md).
 
 Prerequisites:
 
@@ -64,7 +62,7 @@ pnpm package:app --sign           # macOS: signed and notarized here (keychain i
 cargo test --manifest-path desktop/Cargo.toml
 ```
 
-`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned unless you pass `--sign` (macOS); the CI fallback signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored and never part of the npm package.
+`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned unless you pass `--sign` (macOS); the CI fallback signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored.
 
 Run the tray from source against a built sidecar (it logs to `~/Library/Application Support/LocalChat/localchat-app.log` on macOS, the local data folder on other systems):
 
@@ -73,7 +71,7 @@ LOCALCHAT_SIDECAR=$PWD/dist-app/sea/localchat-server LOCALCHAT_WEB_DIR=$PWD/dist
   cargo run --manifest-path desktop/Cargo.toml
 ```
 
-A dev run uses `~/.localchat` and ports 80/8080 like the CLI, so don't run it beside `npx @coprimal/localchat`. Updates are off in a dev run (the app is not installed by Velopack), and so is start at login.
+A dev run uses `~/.localchat` and ports 80/8080 like the installed app, so quit the installed LocalChat first. Updates are off in a dev run (the app is not installed by Velopack), and so is start at login.
 
 Environment overrides:
 

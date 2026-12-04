@@ -5,7 +5,7 @@ This explains how the desktop app is built, updated, signed and released, and wh
 ## The pieces
 
 - **Tray app** (`desktop/`, Rust): a windowless menu-bar/tray app. It starts the server, shows its state, opens the chat, turns start at login on and off, and installs updates. Crates: `tao` (event loop), `tray-icon` (menu), `auto-launch`, `single-instance`, `velopack`.
-- **Server sidecar** (`localchat-server`): the same server as the npm CLI (`server/`), bundled into one Node 24 single executable application by `scripts/build-sea.mjs`. Nobody needs Node installed.
+- **Server sidecar** (`localchat-server`): the server in `server/`, bundled into one Node 24 single executable application by `scripts/build-sea.mjs`. Nobody needs Node installed.
 - **Web UI** (`dist/web`): the chat and admin pages the server serves, built by Vite.
 
 On macOS they sit in `LocalChat.app/Contents/` (`MacOS/LocalChat`, `MacOS/localchat-server`, `Resources/web`). On Windows and Linux they sit side by side (`LocalChat[.exe]`, `localchat-server[.exe]`, `web/`).
@@ -28,7 +28,7 @@ The tray icon carries a dot in its lower right corner: green Running, yellow Sta
   - `autostart-initialized`: start at login was turned on once at the first run. After that the user's choice stands.
   - `update-attempted`: the last version the app tried to install by itself.
 - Local data folder: `localchat-app.log`, which holds the server's output and the tray's own `[app]` / `[update]` lines.
-- Chat data: `~/.localchat`, shared with the npm CLI. Run one or the other, never both at once.
+- Chat data: `~/.localchat`, also used by `pnpm start` and by the tray run from source. Run only one LocalChat on it at a time.
 - Start at login: an SMAppService login item on macOS (System Settings › General › Login Items), the HKCU Run value `LocalChat` on Windows (the uninstaller removes it through Velopack's uninstall hook), `~/.config/autostart/LocalChat.desktop` on Linux (it points at the AppImage file; delete it with the AppImage).
 
 ## Updates
@@ -50,7 +50,7 @@ When updates run:
 - **At most once per version unattended.** If an unattended install fails (the old version comes back and finds the same package), `update-attempted` stops it from trying again by itself. The menu item still offers it.
 - **Off** in a dev run (the app was not installed by Velopack) and in a translocated macOS app (run from Downloads or a disk image). Translocation also turns off start at login.
 
-Trust: update packages are not signature-checked by Velopack. Anyone who can add files to a GitHub Release of `Coprimal/LocalChat` can ship code to every installed app, which is the same trust the npm package already places in npm publish rights. That is why the feed must be HTTPS (`LOCALCHAT_UPDATE_SOURCE` refuses `http://`), and why releases are published only from the maintainer's machine (see below). Keep write access to the repo, and to its tags, to people you trust.
+Trust: update packages are not signature-checked by Velopack. Anyone who can add files to a GitHub Release of `Coprimal/LocalChat` can ship code to every installed app. That is why the feed must be HTTPS (`LOCALCHAT_UPDATE_SOURCE` refuses `http://`), and why releases are published only from the maintainer's machine (see below). Keep write access to the repo, and to its tags, to people you trust.
 
 Names that must never change, or installed apps stop finding updates: packId `LocalChat`, bundle id `dev.coprimal.localchat`, the five channel names, the asset names above, and the sidecar name `localchat-server`. The `vpk` CLI version must equal the `velopack` crate pin in `desktop/Cargo.toml` (`=1.2.161`).
 

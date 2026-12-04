@@ -23,12 +23,11 @@
   --bezel: light-dark(oklch(24% 0.012 260), oklch(34% 0.012 260));
   --mine: light-dark(oklch(97.6% 0.01 258), oklch(23% 0.02 258));
 
-  /* The terminal stays dark in both modes */
+  /* The host's tray menu stays dark in both modes */
   --term-bg: oklch(18% 0.012 260);
   --term-ink: oklch(90% 0.008 260);
   --term-dim: oklch(64% 0.012 260);
   --term-ok: oklch(80% 0.13 150);
-  --term-url: oklch(78% 0.11 258);
 
   --avatar-ink: oklch(30% 0.03 260);
   --av-1: oklch(89% 0.05 25);
@@ -213,76 +212,109 @@ h1 {
   color: var(--ink-2);
 }
 
-/* The command */
+/* The download block */
 
-.cmd {
+.dl {
   margin: 32px auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.dl-main {
   display: inline-flex;
   align-items: center;
   gap: 14px;
-  padding: 8px 8px 8px 20px;
+  padding: 12px 26px 12px 20px;
   background: var(--ink);
   color: var(--paper);
   border-radius: 14px;
   box-shadow: var(--shadow);
-  font-family: var(--mono);
-  font-size: 1.15rem;
-}
-
-.cmd code {
-  background: none;
-  color: inherit;
-  padding: 0;
-  font-size: inherit;
-}
-
-.cmd .prompt {
-  color: color-mix(in oklch, var(--paper) 55%, var(--ink));
-  user-select: none;
-}
-
-.copy {
-  margin-left: 18px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9px;
-  font: 500 0.88rem/1 var(--font);
-  color: var(--ink);
-  background: var(--paper);
-  cursor: pointer;
+  text-align: left;
   transition: transform 120ms var(--ease-out), background 120ms;
 }
 
-.copy:hover {
-  background: var(--paper-3);
+.dl-main:hover {
+  color: var(--paper);
+  background: color-mix(in oklch, var(--ink) 86%, var(--paper));
 }
 
-.copy:active {
-  transform: scale(0.96);
+.dl-main:active {
+  transform: scale(0.97);
 }
 
-.copy svg {
-  width: 16px;
-  height: 16px;
+.dl-main:focus-visible {
+  outline-offset: 3px;
+  border-radius: 14px;
 }
 
-.copy .i-check {
-  display: none;
-  stroke-width: 2.4;
+.dl-main svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
 }
 
-.copy.done .i-copy {
-  display: none;
+.dl-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
 }
 
-.copy.done .i-check {
-  display: block;
-  color: oklch(55% 0.15 150);
-  animation: pop 260ms var(--ease-out);
+.dl-label {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.dl-detail {
+  font: 0.8rem var(--mono);
+  color: color-mix(in oklch, var(--paper) 62%, var(--ink));
+}
+
+.dl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.dl-list a {
+  display: inline-flex;
+  gap: 5px;
+  padding: 4px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  transition: border-color 120ms, color 120ms;
+}
+
+.dl-list a span {
+  color: var(--muted);
+}
+
+.dl-list a:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+
+.dl-list a.picked {
+  border-color: color-mix(in oklch, var(--accent) 45%, var(--rule));
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.dl-list a.picked span {
+  color: inherit;
+}
+
+.dl-list a:focus-visible {
+  border-radius: 999px;
 }
 
 @keyframes pop {
@@ -437,63 +469,103 @@ h1 {
   background: var(--bezel);
 }
 
-/* Host terminal */
+/* Host: the tray menu, dark in both modes like a menu bar */
 
-.term {
-  background: var(--term-bg);
+.tray {
+  background: radial-gradient(120% 90% at 80% 0%, oklch(30% 0.05 258), var(--term-bg) 70%);
   color: var(--term-ink);
   border-radius: 12px;
-  padding: 14px 16px 16px;
   box-shadow: var(--shadow), inset 0 0 0 1px oklch(100% 0 0 / 0.06);
   min-height: 330px;
   overflow: hidden;
+  font-size: 0.8rem;
 }
 
-.term pre {
-  margin: 0;
-  font: 0.68rem/1.6 var(--mono);
-  white-space: pre;
+.tray-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 4px 12px;
+  background: oklch(100% 0 0 / 0.07);
+  font-size: 0.72rem;
 }
 
-.term .c-dim {
+.tray-bar i {
+  width: 14px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--term-dim);
+  opacity: 0.6;
+}
+
+.tray-icon {
+  display: grid;
+  place-items: center;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: oklch(100% 0 0 / 0.2);
+}
+
+.tray-icon img {
+  display: block;
+}
+
+.tray-menu {
+  list-style: none;
+  margin: 6px 36px 0 auto;
+  padding: 5px;
+  width: max-content;
+  min-width: 220px;
+  background: oklch(26% 0.01 260 / 0.94);
+  border: 1px solid oklch(100% 0 0 / 0.1);
+  border-radius: 9px;
+  box-shadow: 0 14px 32px -10px oklch(0% 0 0 / 0.7);
+}
+
+.tray-menu li {
+  position: relative;
+  padding: 3px 10px 3px 24px;
+  border-radius: 5px;
+  line-height: 1.5;
+}
+
+.tray-menu .sep {
+  height: 1px;
+  margin: 5px 10px;
+  padding: 0;
+  background: oklch(100% 0 0 / 0.12);
+}
+
+.tray-menu .tray-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
   color: var(--term-dim);
 }
 
-.term .c-ok {
-  color: var(--term-ok);
+.tray-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--term-ok);
 }
 
-.term .c-url {
-  color: var(--term-url);
+.tray.starting .tray-dot {
+  background: oklch(82% 0.13 85);
 }
 
-.term .cursor {
-  display: inline-block;
-  width: 0.6em;
-  height: 1.1em;
-  vertical-align: -0.2em;
-  background: var(--term-ink);
-  animation: blink 1s steps(1) infinite;
+.tray-open {
+  background: oklch(55% 0.19 258);
+  color: oklch(99% 0 0);
 }
 
-.qr {
-  display: grid;
-  grid-template-columns: repeat(21, 4px);
-  gap: 0;
-  margin-top: 10px;
-  padding: 6px;
-  width: max-content;
-  background: oklch(97% 0 0);
-  border-radius: 4px;
-}
-
-.qr i {
-  width: 4px;
-  height: 4px;
-}
-
-.qr i.on {
-  background: oklch(15% 0 0);
+.tray-check::before {
+  content: '✓';
+  position: absolute;
+  left: 9px;
 }
 
 /* Links between devices */
@@ -1080,7 +1152,7 @@ input:focus {
   text-align: center;
 }
 
-.cta .cmd {
+.cta .dl {
   margin-top: 24px;
 }
 
@@ -1105,7 +1177,7 @@ input:focus {
 
 /* Short laptop screens: a tighter hero so the demo's name field shows without scrolling */
 
-@media (min-width: 901px) and (max-height: 860px) {
+@media (min-width: 901px) and (max-height: 910px) {
   .hero {
     padding-top: 28px;
     padding-bottom: 20px;
@@ -1120,8 +1192,20 @@ input:focus {
     margin-top: 12px;
   }
 
-  .cmd {
+  .dl {
     margin-top: 20px;
+    gap: 10px;
+  }
+
+  .dl-main {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  .dl-text {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
   }
 
   .cmd-note {
@@ -1163,13 +1247,8 @@ input:focus {
     padding-top: 48px;
   }
 
-  .cmd {
-    font-size: 1rem;
-    padding-left: 16px;
-  }
-
-  .copy {
-    margin-left: 6px;
+  .dl-label {
+    font-size: 1.05rem;
   }
 
   .net {
@@ -1198,13 +1277,9 @@ input:focus {
     order: -1;
   }
 
-  .term {
+  .tray {
     min-height: 0;
-    overflow-x: auto;
-  }
-
-  .term pre {
-    font-size: 0.64rem;
+    padding-bottom: 16px;
   }
 
   .laptop .screen {
@@ -1244,13 +1319,12 @@ input:focus {
 }
 
 @media (hover: none) {
-  .top nav a:hover,
-  .copy:hover {
+  .top nav a:hover {
     background: none;
   }
 
-  .copy:hover {
-    background: var(--paper);
+  .dl-main:hover {
+    background: var(--ink);
   }
 }
 

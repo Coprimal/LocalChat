@@ -1,41 +1,35 @@
-// LocalChat website: copy buttons and the in-page demo (a laptop and a phone chatting through the host).
+// LocalChat website: download buttons and the in-page demo (a laptop and a phone chatting through the host).
 // Nothing leaves the page: the other people are scripted.
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
 const $ = (s, root = document) => root.querySelector(s);
 
-/* Copy buttons: react on click, then write to the clipboard */
+/* Download blocks: the main button points at the build for this computer. Without JS it opens the releases page,
+ * and every build stays listed below it. */
 
-for (const box of document.querySelectorAll('[data-copy]')) {
-  const btn = $('.copy', box);
-  const label = $('.copy-label', btn);
-  let timer;
-  btn.addEventListener('click', () => {
-    btn.classList.add('done');
-    label.textContent = 'Copied';
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      btn.classList.remove('done');
-      label.textContent = 'Copy';
-    }, 1600);
-    copy(box.dataset.copy);
-  });
+function detectBuild() {
+  const ua = navigator.userAgent;
+  const platform = (navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
+  if (navigator.userAgentData?.mobile || /android|iphone|ipad|ipod|mobile/i.test(ua)) return null;
+  if (/cros|chrome os/i.test(platform + ' ' + ua)) return null;
+  // iPadOS asks for the desktop site and reports a Mac with a touch screen
+  if (/mac/.test(platform)) return navigator.maxTouchPoints > 1 ? null : 'mac-arm64'; // Intel Macs can't be told apart
+  if (/win/.test(platform)) return 'win-x64';
+  if (/linux/.test(platform) || /linux/i.test(ua)) return 'linux-x64'; // ARM64 stays in the list below
+  return null;
 }
 
-function copy(text) {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
-  legacyCopy(text);
-}
-
-function legacyCopy(text) {
-  const t = document.createElement('textarea');
-  t.value = text;
-  t.style.cssText = 'position:fixed;opacity:0';
-  document.body.append(t);
-  t.select();
-  document.execCommand('copy');
-  t.remove();
+const build = detectBuild();
+if (build) {
+  for (const box of document.querySelectorAll('.dl')) {
+    const link = $(`[data-dl="${build}"]`, box);
+    const main = $('.dl-main', box);
+    main.href = link.href;
+    $('.dl-label', main).textContent = `Download for ${link.dataset.os}`;
+    $('.dl-detail', main).textContent = link.dataset.detail;
+    link.classList.add('picked');
+  }
 }
 
 /* "Try it right here": scroll to the demo and put the cursor in the name field */
@@ -47,67 +41,17 @@ $('.try-link').addEventListener('click', (e) => {
   field.focus({ preventScroll: true });
 });
 
-/* Host terminal: the startup block printed by server/cli.ts */
-
-const term = $('#term');
-const LINES = [
-  ['c-ok', 'LocalChat is running.'],
-  ['', ''],
-  ['', '  This machine:   <span class="c-url">http://localhost</span>'],
-  ['', '  Other devices:  <span class="c-url">http://chat.local</span>'],
-  ['', '                  <span class="c-url">http://192.168.1.24</span>'],
-  ['', '  Admin:          <span class="c-url">http://localhost/admin</span> (this machine only)'],
-  ['', ''],
-  ['c-dim', 'Data: /Users/you/.localchat'],
-];
+/* Host: the tray menu of the desktop app, from "Starting…" to running */
 
 async function bootHost() {
-  const cmd = 'npx -y @coprimal/localchat@latest';
-  term.innerHTML = '<span class="c-dim">$</span> <span class="typed"></span><span class="cursor"></span>';
-  const typed = $('.typed', term);
-  await wait(500);
-  for (const ch of cmd) {
-    typed.textContent += ch;
-    await wait(55);
-  }
-  await wait(350);
-  $('.cursor', term).remove();
-  term.insertAdjacentHTML('beforeend', '\n');
-  for (const [cls, html] of LINES) {
-    term.insertAdjacentHTML('beforeend', `<span class="${cls}">${html}</span>\n`);
-    await wait(70);
-  }
-  term.append(qr());
-}
-
-// A QR-shaped picture, drawn for the demo (not a code to scan)
-function qr() {
-  const n = 21;
-  const grid = document.createElement('div');
-  grid.className = 'qr';
-  const finder = (x, y) => {
-    for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
-      const dx = x - fx;
-      const dy = y - fy;
-      if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) {
-        const edge = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-        const core = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-        return edge || core ? 1 : 0;
-      }
-    }
-    return -1;
-  };
-  let seed = 7;
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const cell = document.createElement('i');
-      const f = finder(x, y);
-      seed = (seed * 9301 + 49297) % 233280;
-      if (f === 1 || (f === -1 && seed / 233280 > 0.52)) cell.className = 'on';
-      grid.append(cell);
-    }
-  }
-  return grid;
+  const status = $('#tray-status');
+  const tray = $('.tray');
+  status.textContent = 'Starting…';
+  tray.classList.add('starting');
+  await wait(1400);
+  status.textContent = 'Running at http://chat.local';
+  tray.classList.remove('starting');
+  await wait(400);
 }
 
 /* People and messages */

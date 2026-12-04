@@ -6,12 +6,12 @@
     <title>LocalChat: chat with everyone on your Wi-Fi</title>
     <meta
       name="description"
-      content="One command hosts a chat server on your computer. Everyone on the same network joins from a browser. No accounts, no cloud, no internet needed to chat."
+      content="A small app hosts a chat server on your computer. Everyone on the same network joins from a browser. No accounts, no cloud, no internet needed to chat."
     />
     <meta property="og:title" content="LocalChat: chat with everyone on your Wi-Fi" />
     <meta
       property="og:description"
-      content="Run npx -y @coprimal/localchat@latest on one computer. Everyone else on the network opens a link and chats."
+      content="Install LocalChat on one computer. Everyone else on the network opens a link and chats."
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://localchat.coprimal.dev/logo.png" />
@@ -47,24 +47,28 @@
         <p class="eyebrow"><span class="dot" aria-hidden="true"></span> No accounts · No cloud · No internet needed to chat</p>
         <h1>Chat with everyone<br />on your Wi-Fi.</h1>
         <p class="lede">
-          Run one command on a computer. Everyone else on the network opens a link in their browser and starts
+          Install the app on one computer. Everyone else on the network opens a link in their browser and starts
           talking.
         </p>
 
-        <div class="cmd" data-copy="npx -y @coprimal/localchat@latest">
-          <span class="prompt" aria-hidden="true">$</span>
-          <code>npx -y @coprimal/<wbr />localchat@latest</code>
-          <button type="button" class="copy" aria-label="Copy the command npx -y @coprimal/localchat@latest">
-            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="9" width="11" height="11" rx="2" />
-              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-            </svg>
-            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-            <span class="copy-label">Copy</span>
-          </button>
+        <div class="dl">
+          <a class="dl-main" href="https://github.com/Coprimal/LocalChat/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14" /></svg>
+            <span class="dl-text">
+              <strong class="dl-label">Download LocalChat</strong>
+              <small class="dl-detail">macOS, Windows, Linux</small>
+            </span>
+          </a>
+          <ul class="dl-list" aria-label="All downloads">
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-arm64-Portable.zip" data-dl="mac-arm64" data-os="macOS" data-detail="Apple silicon">macOS <span>Apple silicon</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-x64-Portable.zip" data-dl="mac-x64" data-os="macOS" data-detail="Intel">macOS <span>Intel</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-win-x64-Setup.exe" data-dl="win-x64" data-os="Windows" data-detail="64-bit installer">Windows</a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-x64.AppImage" data-dl="linux-x64" data-os="Linux" data-detail="x64 AppImage">Linux <span>x64</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-arm64.AppImage" data-dl="linux-arm64" data-os="Linux" data-detail="ARM64 AppImage">Linux <span>ARM64</span></a></li>
+          </ul>
         </div>
         <p class="cmd-note">
-          Needs Node 22.18+ on the host. Then open <code>http://chat.local</code> on any device.
+          Starts at login and updates itself. Then open <code>http://chat.local</code> on any device.
           <a href="#demo" class="try-link">Or try it right here ↓</a>
         </p>
       </section>
@@ -117,11 +121,31 @@
 
           <div class="link" data-side="left" aria-hidden="true"><span class="pulse"></span></div>
 
-          <!-- Host: the real startup block from server/cli.ts -->
+          <!-- Host: the real tray menu from desktop/src/tray.rs -->
           <figure class="device host">
             <figcaption><span>Host</span> the computer that runs it</figcaption>
-            <div class="term" aria-label="Terminal output of npx -y @coprimal/localchat@latest">
-              <pre id="term"></pre>
+            <div
+              class="tray"
+              role="img"
+              aria-label="The LocalChat menu in the menu bar: Running at http://chat.local, Open chat, Admin, Stop server, Start at login, Check for updates, Quit"
+            >
+              <div class="tray-bar">
+                <i></i><i></i>
+                <span class="tray-icon"><img src="logo.png" alt="" width="16" height="16" /></span>
+                <span class="tray-clock">9:41</span>
+              </div>
+              <ul class="tray-menu">
+                <li class="tray-status"><span class="tray-dot"></span><span id="tray-status">Running at http://chat.local</span></li>
+                <li class="sep"></li>
+                <li class="tray-open">Open chat</li>
+                <li>Admin</li>
+                <li class="sep"></li>
+                <li>Stop server</li>
+                <li class="tray-check">Start at login</li>
+                <li class="sep"></li>
+                <li>Check for updates</li>
+                <li>Quit</li>
+              </ul>
             </div>
           </figure>
 
@@ -129,7 +153,7 @@
 
           <!-- Phone: mirrors the conversation -->
           <figure class="device phone" aria-hidden="true">
-            <figcaption><span>Phone</span> scanned the QR code</figcaption>
+            <figcaption><span>Phone</span> opened chat.local</figcaption>
             <div class="screen">
               <div class="notch"></div>
               <div class="chat" id="chat-phone">
@@ -154,15 +178,15 @@
         <ol class="steps">
           <li>
             <span class="n">1</span>
-            <h3>Run it on one computer</h3>
-            <p><code>npx -y @coprimal/localchat@latest</code> starts the server and prints its addresses and a QR code.</p>
+            <h3>Install it on one computer</h3>
+            <p>The app starts the server and shows its address in the menu bar or tray menu.</p>
           </li>
           <li>
             <span class="n">2</span>
             <h3>Open it on any device</h3>
             <p>
-              <code>http://chat.local</code>, the IP address it prints, or scan the QR code. Phones, tablets and
-              laptops all work in the browser.
+              <code>http://chat.local</code> or the address in the tray menu. Phones, tablets and laptops all work in
+              the browser.
             </p>
           </li>
           <li>
@@ -231,7 +255,7 @@
               <path d="M9 12l2 2 4-4" />
             </svg>
             <h3>Optional passwords</h3>
-            <p>Claim a name across browsers. The host can reset one with a command.</p>
+            <p>Claim a name across browsers. The host can reset one on the admin page.</p>
           </li>
         </ul>
       </section>
@@ -259,21 +283,25 @@
 
       <section class="cta">
         <h2>Start the room.</h2>
-        <div class="cmd" data-copy="npx -y @coprimal/localchat@latest">
-          <span class="prompt" aria-hidden="true">$</span>
-          <code>npx -y @coprimal/<wbr />localchat@latest</code>
-          <button type="button" class="copy" aria-label="Copy the command npx -y @coprimal/localchat@latest">
-            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="9" width="11" height="11" rx="2" />
-              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-            </svg>
-            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-            <span class="copy-label">Copy</span>
-          </button>
+        <div class="dl">
+          <a class="dl-main" href="https://github.com/Coprimal/LocalChat/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14" /></svg>
+            <span class="dl-text">
+              <strong class="dl-label">Download LocalChat</strong>
+              <small class="dl-detail">macOS, Windows, Linux</small>
+            </span>
+          </a>
+          <ul class="dl-list" aria-label="All downloads">
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-arm64-Portable.zip" data-dl="mac-arm64" data-os="macOS" data-detail="Apple silicon">macOS <span>Apple silicon</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-x64-Portable.zip" data-dl="mac-x64" data-os="macOS" data-detail="Intel">macOS <span>Intel</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-win-x64-Setup.exe" data-dl="win-x64" data-os="Windows" data-detail="64-bit installer">Windows</a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-x64.AppImage" data-dl="linux-x64" data-os="Linux" data-detail="x64 AppImage">Linux <span>x64</span></a></li>
+            <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-arm64.AppImage" data-dl="linux-arm64" data-os="Linux" data-detail="ARM64 AppImage">Linux <span>ARM64</span></a></li>
+          </ul>
         </div>
         <p class="cmd-note">
-          Options such as <code>--port</code>, <code>--name</code> and <code>--data</code> are in the
-          <a href="https://github.com/Coprimal/LocalChat#options">README</a>.
+          Free and open source. On macOS 13.5+, unzip it and move LocalChat to Applications so it can update itself.
+          <a href="https://github.com/Coprimal/LocalChat/releases/latest">All releases</a>
         </p>
       </section>
     </main>
