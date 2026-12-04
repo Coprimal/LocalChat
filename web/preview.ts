@@ -9,6 +9,8 @@ export const TEXT_MAX_BYTES = 1024 * 1024;
 export const DOC_MAX_BYTES = 30 * 1024 * 1024;
 /** A CSV shows this many rows at most. */
 export const CSV_MAX_ROWS = 500;
+/** Past this size, text is shown without colours: highlighting it would hold the page for too long. */
+export const HIGHLIGHT_MAX_BYTES = 512 * 1024;
 
 const TEXT_EXT = new Set(
   (
@@ -48,6 +50,34 @@ export function previewKind(name: string, mime: string): PreviewKind | null {
   }
   if (mime.startsWith('text/') || TEXT_MIME.has(mime)) return 'text';
   return null;
+}
+
+// Extensions highlighted as another language, and those left plain on purpose.
+const LANG_ALIAS: Record<string, string> = {
+  cfg: 'ini',
+  conf: 'ini',
+  editorconfig: 'ini',
+  env: 'ini',
+  htm: 'xml',
+  vue: 'xml',
+  svelte: 'xml',
+  fish: 'bash',
+  jsonl: 'json',
+  ndjson: 'json',
+  geojson: 'json',
+  webmanifest: 'json',
+};
+const PLAIN_EXT = new Set('txt text log rst gitignore bib srt vtt'.split(' '));
+
+/**
+ * The highlight.js language for a file, from its extension (or its whole name, as in Makefile).
+ * null for plain text. The name may still be unknown to highlight.js: then it is shown plain.
+ */
+export function codeLanguage(name: string): string | null {
+  const dot = name.lastIndexOf('.');
+  const ext = (dot >= 0 ? name.slice(dot + 1) : name).toLowerCase();
+  if (ext === '' || PLAIN_EXT.has(ext)) return null;
+  return LANG_ALIAS[ext] ?? ext;
 }
 
 /** NUL bytes in the first 8 KB: a binary file that only has a text-like name. */
@@ -108,6 +138,70 @@ export function prettyJson(text: string): string {
     }
   }
   return out;
+}
+
+/** A JSON value for the tree view. Scalars keep their source text: numbers their exact digits, strings their escapes. */
+export type JsonNode =
+  | { type: 'object'; entries: [key: string, value: JsonNode][] }
+  | { type: 'array'; items: JsonNode[] }
+  | { type: 'string' | 'number' | 'boolean' | 'null'; raw: string };
+
+/**
+ * Parses JSON for the tree view by its tokens (JSON.parse would round big integers and merge
+ * duplicate keys). Keys are given as written, without their quotes. null when the text is not valid JSON.
+ */
+export function parseJsonTree(text: string): JsonNode | null {
+  try {
+    JSON.parse(text);
+  } catch {
+    return null;
+  }
+  let i = 0;
+  const space = () => {
+    while (i < text.length && /\s/.test(text[i])) i++;
+  };
+  const string = () => {
+    const start = i++;
+    while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+    return text.slice(start, ++i);
+  };
+  const value = (): JsonNode => {
+    space();
+    const c = text[i];
+    if (c === '{' || c === '[') {
+      const close = c === '{' ? '}' : ']';
+      const entries: [string, JsonNode][] = [];
+      const items: JsonNode[] = [];
+      i++;
+      space();
+      if (text[i] === close) i++;
+      else {
+        for (;;) {
+          if (c === '{') {
+            space();
+            const key = string().slice(1, -1);
+            space();
+            i++; // :
+            entries.push([key, value()]);
+          } else items.push(value());
+          space();
+          if (text[i++] === close) break;
+        }
+      }
+      return c === '{' ? { type: 'object', entries } : { type: 'array', items };
+    }
+    if (c === '"') return { type: 'string', raw: string() };
+    const start = i;
+    while (i < text.length && !/[\s,\]}]/.test(text[i])) i++;
+    const raw = text.slice(start, i);
+    return { type: raw === 'null' ? 'null' : raw === 'true' || raw === 'false' ? 'boolean' : 'number', raw };
+  };
+  try {
+    return value();
+  } catch {
+    // Nesting deep enough to overflow the stack: the text view still shows it.
+    return null;
+  }
 }
 
 /** The likeliest separator of a CSV: the most frequent of , ; and tab in its first line. */

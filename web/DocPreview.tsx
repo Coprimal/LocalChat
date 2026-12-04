@@ -2,17 +2,25 @@ import { useEffect, useState } from 'react';
 import {
   CSV_MAX_ROWS,
   DOC_MAX_BYTES,
+  HIGHLIGHT_MAX_BYTES,
   TEXT_MAX_BYTES,
+  codeLanguage,
   csvDelimiter,
   decodeText,
   looksBinary,
   parseCsv,
+  parseJsonTree,
   prettyJson,
+  type JsonNode,
   type PreviewKind,
 } from './preview.ts';
 
+/** Text with its highlighted HTML, null when it is shown plain. */
+type Code = { text: string; html: string | null };
+
 type Shown =
-  | { kind: 'text'; text: string; truncated: boolean }
+  | { kind: 'text'; code: Code; truncated: boolean }
+  | { kind: 'json'; tree: JsonNode; code: Code }
   | { kind: 'csv'; rows: string[][]; more: boolean }
   | { kind: 'pdf'; url: string }
   | { kind: 'docx'; html: string }
@@ -48,7 +56,18 @@ async function readStart(res: Response, max: number): Promise<Uint8Array> {
   return out.subarray(0, n);
 }
 
-async function load(url: string, kind: PreviewKind, size: number, signal: AbortSignal): Promise<Shown> {
+/** Colours the text when it is small enough and its language is known; any failure leaves it plain. */
+async function colour(text: string, language: string | null): Promise<Code> {
+  if (!language || text.length > HIGHLIGHT_MAX_BYTES) return { text, html: null };
+  try {
+    const { highlight } = await import('./highlight.ts');
+    return { text, html: highlight(text, language) };
+  } catch {
+    return { text, html: null };
+  }
+}
+
+async function load(url: string, name: string, kind: PreviewKind, size: number, signal: AbortSignal): Promise<Shown> {
   if ((kind === 'pdf' || kind === 'docx') && size > DOC_MAX_BYTES) {
     return { kind: 'message', text: 'This file is too large to preview. Download it to open it.' };
   }
@@ -79,7 +98,116 @@ async function load(url: string, kind: PreviewKind, size: number, signal: AbortS
     if (truncated && !more) rows.pop();
     return { kind: 'csv', rows, more: more || truncated };
   }
-  return { kind: 'text', text: kind === 'json' && !truncated ? prettyJson(text) : text, truncated };
+  const language = codeLanguage(name);
+  if (kind === 'json' && !truncated) {
+    const tree = parseJsonTree(text);
+    if (tree) return { kind: 'json', tree, code: await colour(prettyJson(text), 'json') };
+  }
+  // Cut-off or invalid JSON is shown as it was, coloured as JSON.
+  return { kind: 'text', code: await colour(text, kind === 'json' ? 'json' : language), truncated };
+}
+
+/** Rows shown at first, and added by "Show more", in one object or array of the tree. */
+const TREE_PAGE = 200;
+
+function JsonEntry({ label, node, depth }: { label: string | number | null; node: JsonNode; depth: number }) {
+  const [open, setOpen] = useState(depth < 2);
+  const name =
+    label === null ? null : (
+      <>
+        <span className={typeof label === 'number' ? 'jt-index' : 'jt-key'}>{label}</span>
+        <span className="jt-punct">: </span>
+      </>
+    );
+  if (node.type !== 'object' && node.type !== 'array') {
+    return (
+      <div className="jt-row">
+        {name}
+        <span className={`jt-${node.type}`}>{node.raw}</span>
+      </div>
+    );
+  }
+  const size = node.type === 'object' ? node.entries.length : node.items.length;
+  const [start, end] = node.type === 'object' ? ['{', '}'] : ['[', ']'];
+  if (size === 0) {
+    return (
+      <div className="jt-row">
+        {name}
+        <span className="jt-punct">{start + end}</span>
+      </div>
+    );
+  }
+  const unit = node.type === 'object' ? (size === 1 ? 'key' : 'keys') : size === 1 ? 'item' : 'items';
+  return (
+    <div>
+      <button type="button" className="jt-row jt-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {name}
+        <span className="jt-punct">{open ? start : `${start}…${end}`}</span>
+        {!open && <span className="jt-count">{`${size} ${unit}`}</span>}
+      </button>
+      {open && (
+        <>
+          <JsonChildren node={node} depth={depth + 1} />
+          <div className="jt-row">
+            <span className="jt-punct">{end}</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** An open object's or array's rows; a long one shows them page by page, so a big file stays fast. */
+function JsonChildren({ node, depth }: { node: JsonNode & { type: 'object' | 'array' }; depth: number }) {
+  const [limit, setLimit] = useState(TREE_PAGE);
+  const size = node.type === 'object' ? node.entries.length : node.items.length;
+  const left = size - limit;
+  return (
+    <div className="jt-children">
+      {node.type === 'object'
+        ? node.entries.slice(0, limit).map(([key, value], i) => <JsonEntry key={i} label={key} node={value} depth={depth} />)
+        : node.items.slice(0, limit).map((value, i) => <JsonEntry key={i} label={i} node={value} depth={depth} />)}
+      {left > 0 && (
+        <button type="button" className="jt-more" onClick={() => setLimit(limit + TREE_PAGE)}>
+          {`Show ${Math.min(left, TREE_PAGE)} more (${left} left)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function CodeText({ code }: { code: Code }) {
+  return code.html === null ? (
+    <pre className="doc-text">{code.text}</pre>
+  ) : (
+    <pre className="doc-text doc-code" dangerouslySetInnerHTML={{ __html: code.html }} />
+  );
+}
+
+/** A valid JSON file: a tree of its values, or its re-indented text. */
+function JsonView({ tree, code }: { tree: JsonNode; code: Code }) {
+  const [asTree, setAsTree] = useState(true);
+  return (
+    <div className="doc-view">
+      <div className="doc-bar">
+        <div className="segmented" role="radiogroup" aria-label="JSON view">
+          <button type="button" role="radio" aria-checked={asTree} className={asTree ? 'active' : ''} onClick={() => setAsTree(true)}>
+            Tree
+          </button>
+          <button type="button" role="radio" aria-checked={!asTree} className={asTree ? '' : 'active'} onClick={() => setAsTree(false)}>
+            Text
+          </button>
+        </div>
+      </div>
+      {asTree ? (
+        <div className="json-tree">
+          <JsonEntry label={null} node={tree} depth={0} />
+        </div>
+      ) : (
+        <CodeText code={code} />
+      )}
+    </div>
+  );
 }
 
 /**
@@ -105,7 +233,7 @@ export function DocPreview({
     const ctl = new AbortController();
     let objectUrl: string | null = null;
     setShown(null);
-    load(url, kind, size, ctl.signal)
+    load(url, name, kind, size, ctl.signal)
       .then((s) => {
         if (s.kind === 'pdf') {
           if (ctl.signal.aborted) return URL.revokeObjectURL(s.url);
@@ -124,7 +252,7 @@ export function DocPreview({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [url, kind, size]);
+  }, [url, name, kind, size]);
 
   if (!shown) {
     return (
@@ -179,10 +307,12 @@ export function DocPreview({
           {shown.more && <p className="doc-note hint">Showing the first rows only. Download the file to see all of it.</p>}
         </div>
       );
+    case 'json':
+      return <JsonView tree={shown.tree} code={shown.code} />;
     case 'text':
       return (
         <div className="doc-view">
-          <pre className="doc-text">{shown.text}</pre>
+          <CodeText code={shown.code} />
           {shown.truncated && <p className="doc-note hint">Showing the first 1 MB. Download the file to see all of it.</p>}
         </div>
       );

@@ -60,6 +60,14 @@
   --avatar-7: oklch(89% 0.045 285);
   --avatar-8: oklch(89% 0.045 335);
 
+  /* Code in the file viewer: muted hues around the logo blue, each at least 4.5:1 on the surface */
+  --syntax-keyword: oklch(50% 0.17 310);
+  --syntax-string: oklch(50% 0.13 150);
+  --syntax-number: oklch(53% 0.15 50);
+  --syntax-name: oklch(50% 0.17 258);
+  --syntax-key: oklch(48% 0.1 220);
+  --syntax-type: oklch(51% 0.11 85);
+
   --shadow-pop: 0 12px 32px -12px oklch(20% 0.02 260 / 0.22), 0 2px 6px -2px oklch(20% 0.02 260 / 0.08);
   --shadow-raised: 0 1px 2px oklch(20% 0.02 260 / 0.1);
 
@@ -158,6 +166,13 @@
   --avatar-7: oklch(37% 0.06 285);
   --avatar-8: oklch(37% 0.06 335);
 
+  --syntax-keyword: oklch(77% 0.13 310);
+  --syntax-string: oklch(78% 0.13 150);
+  --syntax-number: oklch(79% 0.12 60);
+  --syntax-name: oklch(77% 0.12 258);
+  --syntax-key: oklch(79% 0.09 215);
+  --syntax-type: oklch(81% 0.11 90);
+
   --shadow-pop: 0 0 0 1px var(--color-rule-strong);
   --shadow-raised: 0 0 0 1px var(--color-rule-strong);
 }
@@ -205,6 +220,13 @@
     --avatar-6: oklch(37% 0.06 240);
     --avatar-7: oklch(37% 0.06 285);
     --avatar-8: oklch(37% 0.06 335);
+
+    --syntax-keyword: oklch(77% 0.13 310);
+    --syntax-string: oklch(78% 0.13 150);
+    --syntax-number: oklch(79% 0.12 60);
+    --syntax-name: oklch(77% 0.12 258);
+    --syntax-key: oklch(79% 0.09 215);
+    --syntax-type: oklch(81% 0.11 90);
 
     --shadow-pop: 0 0 0 1px var(--color-rule-strong);
     --shadow-raised: 0 0 0 1px var(--color-rule-strong);
@@ -2439,6 +2461,188 @@ a.menu-item {
 .doc-note {
   padding: var(--space-xs) var(--space-md);
   font-size: var(--text-xs);
+}
+
+/* JSON: a Tree / Text switch above a tree of values */
+
+.doc-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-surface);
+}
+
+.doc-bar .segmented {
+  min-width: 160px;
+}
+
+.json-tree {
+  padding: var(--space-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.jt-row {
+  position: relative;
+  display: block;
+  padding-left: 1.25em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jt-toggle {
+  width: 100%;
+  padding: 0 0 0 1.25em;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jt-toggle:hover {
+  background: var(--color-paper-2);
+}
+
+/* The caret: a small triangle that turns down when open */
+.jt-toggle::before {
+  content: '';
+  position: absolute;
+  top: calc(0.775em - 0.3em);
+  left: 0.35em;
+  border-top: 0.3em solid transparent;
+  border-bottom: 0.3em solid transparent;
+  border-left: 0.42em solid var(--color-muted);
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+.jt-toggle[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+/* Indent guide: a hairline under each open object or array */
+.jt-children {
+  margin-left: 0.55em;
+  padding-left: 0.7em;
+  border-left: 1px solid var(--color-rule);
+}
+
+.jt-punct,
+.jt-index {
+  color: var(--color-muted);
+}
+
+.jt-key {
+  color: var(--syntax-key);
+}
+
+.jt-string {
+  color: var(--syntax-string);
+}
+
+.jt-number {
+  color: var(--syntax-number);
+}
+
+.jt-boolean,
+.jt-null {
+  color: var(--syntax-keyword);
+}
+
+.jt-count {
+  margin-left: 0.6em;
+  color: var(--color-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+}
+
+.jt-more {
+  display: block;
+  margin-left: 1.25em;
+  padding: var(--space-3xs) 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.jt-more:hover {
+  text-decoration: underline;
+}
+
+/* Code colours: highlight.js token classes (highlight.ts) */
+
+.doc-code .hljs-comment,
+.doc-code .hljs-quote {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.doc-code .hljs-keyword,
+.doc-code .hljs-literal,
+.doc-code .hljs-selector-tag,
+.doc-code .hljs-doctag {
+  color: var(--syntax-keyword);
+}
+
+.doc-code .hljs-string,
+.doc-code .hljs-regexp,
+.doc-code .hljs-addition {
+  color: var(--syntax-string);
+}
+
+.doc-code .hljs-number,
+.doc-code .hljs-symbol,
+.doc-code .hljs-bullet,
+.doc-code .hljs-link {
+  color: var(--syntax-number);
+}
+
+.doc-code .hljs-title,
+.doc-code .hljs-section,
+.doc-code .hljs-selector-id,
+.doc-code .hljs-selector-class {
+  color: var(--syntax-name);
+}
+
+.doc-code .hljs-attr,
+.doc-code .hljs-attribute,
+.doc-code .hljs-property,
+.doc-code .hljs-name,
+.doc-code .hljs-variable,
+.doc-code .hljs-template-variable,
+.doc-code .hljs-selector-attr,
+.doc-code .hljs-selector-pseudo {
+  color: var(--syntax-key);
+}
+
+.doc-code .hljs-type,
+.doc-code .hljs-built_in,
+.doc-code .hljs-title.class_,
+.doc-code .hljs-meta {
+  color: var(--syntax-type);
+}
+
+.doc-code .hljs-deletion {
+  color: var(--color-danger);
+}
+
+.doc-code .hljs-section,
+.doc-code .hljs-strong {
+  font-weight: 600;
+}
+
+.doc-code .hljs-emphasis {
+  font-style: italic;
 }
 
 /* Reactions */
