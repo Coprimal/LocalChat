@@ -1,8 +1,9 @@
 name: Desktop app
 
 # Builds the tray app (Rust + Node SEA sidecar) on one native runner per channel and packs it with
-# Velopack. Called by publish.yml on a tag (release: true, macOS signing required); started by hand
-# for a signed dry run: gh workflow run desktop.yml -f version=1.1.0-rc.1
+# Velopack. Releases are built locally (scripts/release/release.sh); this is the CI fallback, called by
+# publish.yml (release: true, macOS signing required) or started by hand for a signed dry run:
+# gh workflow run desktop.yml -f version=1.1.0-rc.1
 # The channel names, packId LocalChat and bundle id dev.coprimal.localchat are permanent: installed
 # apps look for releases.<channel>.json under them.
 #

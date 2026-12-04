@@ -40,7 +40,8 @@ if (!["osx-arm64", "osx-x64", "win-x64", "linux-x64", "linux-arm64"].includes(ch
   console.error(`package-app: unknown channel ${channel}`);
   process.exit(1);
 }
-// Cargo and the sidecar build for this machine only: a channel must match it.
+// The sidecar is the Node that runs this script: a channel must match it (an x64 Node on an ARM
+// machine builds x64, with CARGO_BUILD_TARGET set for Cargo).
 if (channel !== hostChannel) {
   console.error(`package-app: channel ${channel} must be built on ${channel}, this machine is ${hostChannel}`);
   process.exit(1);
@@ -87,7 +88,8 @@ function build() {
       encoding: "utf8",
     }),
   ).target_directory;
-  const tray = join(targetDir, "release", `LocalChat${exe}`);
+  // CARGO_BUILD_TARGET (x64 built on an ARM machine, scripts/release/) puts the binary under <target>/.
+  const tray = join(targetDir, process.env.CARGO_BUILD_TARGET ?? "", "release", `LocalChat${exe}`);
   const sidecar = join(root, "dist-app", "sea", `localchat-server${exe}`);
   const web = join(root, "dist", "web");
 

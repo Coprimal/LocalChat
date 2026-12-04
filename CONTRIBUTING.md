@@ -64,7 +64,7 @@ pnpm package:app --sign           # macOS: signed and notarized here (keychain i
 cargo test --manifest-path desktop/Cargo.toml
 ```
 
-`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned unless you pass `--sign` (macOS); CI signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored and never part of the npm package.
+`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned unless you pass `--sign` (macOS); the CI fallback signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored and never part of the npm package.
 
 Run the tray from source against a built sidecar (it logs to `~/Library/Application Support/LocalChat/localchat-app.log` on macOS, the local data folder on other systems):
 
@@ -99,16 +99,28 @@ Before each run delete `~/Library/Application Support/LocalChat/update-attempted
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml` ("Release"): it runs the typecheck and tests, checks that the tag is `v` + the `package.json` version, builds the desktop app on five native runners (`.github/workflows/desktop.yml`), then creates the GitHub Release from `CHANGELOG.md` with the desktop packages attached. Installed apps update from those release files. Nothing is published to npm: the desktop app is the only distribution.
+Releases are built on the maintainer's Mac by `scripts/release/release.sh`, not on CI: a pushed tag starts no workflow. Installed apps update from the GitHub Release's files. Nothing is published to npm: the desktop app is the only distribution.
 
-1. **Release:** bump `version` in `package.json`, add a `## vX.Y.Z (YYYY-MM-DD)` section at the top of `CHANGELOG.md`, commit (`chore(release): vX.Y.Z`), then `git tag vX.Y.Z && git push origin main vX.Y.Z`. With Claude Code and Coding Friend, `/cf-ship [patch|minor|major]` does this for you (`.coding-friend/skills/cf-ship-custom/`).
-2. **Check:** the tag's run is green, and `gh release view vX.Y.Z --json assets -q '.assets[].name'` lists, for each of the five channels, its installer or portable zip or AppImage, its `-full.nupkg` and its `releases.<channel>.json`.
+1. **Version:** bump `version` in `package.json`, add a `## vX.Y.Z (YYYY-MM-DD)` section at the top of `CHANGELOG.md`, commit (`chore(release): vX.Y.Z`) and push `main`. With Claude Code and Coding Friend, `/cf-ship [patch|minor|major]` does the whole release (`.coding-friend/skills/cf-ship-custom/`).
+2. **Build:** `LOCALCHAT_WINDOWS_VM=<VMPal name of the Windows VM> scripts/release/release.sh build` builds the five channels from HEAD into `dist-app/release/vX.Y.Z/<channel>/`; `release.sh build <channel>...` rebuilds some. The tree must be clean: every channel builds from `git archive HEAD`.
+3. **Publish:** `scripts/release/release.sh publish` checks the packages (all five built from HEAD and unchanged since, the binaries' architectures, the macOS signature, notarization and Gatekeeper; `release.sh check` runs only these checks), pushes the tag `vX.Y.Z`, creates the GitHub Release as a draft with the `CHANGELOG.md` section and the files, then publishes it. If it fails halfway, run it again: it goes on where it stopped. Publishing starts `notify-site.yml`, which redeploys coprimal.dev.
+4. **Check:** `gh release view vX.Y.Z --json assets -q '.assets[].name'` lists, for each channel, its installer or portable zip or AppImage, its `-full.nupkg` and its `releases.<channel>.json`.
+5. **Clean the Windows VM:** with the VM running, `LOCALCHAT_WINDOWS_VM=<name> scripts/release/release.sh clean-windows` deletes its build output (`target`, `node_modules`, `dist*`; the package caches stay) and prints its disk use before and after.
+
+Where each channel builds, and what it needs once:
+
+- `osx-arm64`: this Mac, signed and notarized (`package-app.mjs --sign`: the keychain's "Developer ID Application" identity and the notarytool profile `apple-notary`, or `LOCALCHAT_NOTARY_PROFILE`).
+- `osx-x64`: this Mac, with an x64 Node (downloaded once to `~/.local/share/localchat-release/`, run through Rosetta) and Cargo cross-building `x86_64-apple-darwin`; signed and notarized the same way.
+- `linux-arm64`, `linux-x64`: Docker (`scripts/release/linux.Dockerfile`, Ubuntu 22.04, so the AppImage runs on glibc 2.35 and newer); `linux-x64` runs emulated. Their Cargo and pnpm caches live under the Cargo target dir (`docker-<channel>/`).
+- `win-x64`: a Windows 11 ARM64 VMPal VM, through `vmpal exec`. The script mirrors HEAD through `~/Downloads` (the VM's `Z:\Downloads`) and runs `scripts/release/build-windows.ps1` there: an x64 Node (emulated) and Cargo cross-building `x86_64-pc-windows-msvc`. Its build output and caches stay in `C:\Build\LocalChat`. The VM needs, once: Node `v24.23.0` x64 in `C:\Tools\node-v24.23.0-win-x64`, rustup in `C:\Rust` (host `aarch64-pc-windows-msvc`, target `x86_64-pc-windows-msvc`), Visual Studio 2022 Build Tools (VC tools x64 and ARM64, Windows 11 SDK) and the .NET SDK. The script starts the VM if it is off and shuts it down afterwards.
+
+`.github/workflows/publish.yml` is the old CI release, kept as a fallback: `gh workflow run publish.yml --ref vX.Y.Z` on an existing tag builds on GitHub's runners (signing with the `release-signing` secrets below) and replaces that tag's release.
 
 ### Desktop app signing
 
-The why and the details (what each secret is, the trust boundary between the build and signing jobs, why an App Store Connect API key and not the local `apple-notary` profile, rotation) are in [desktop/README.md](desktop/README.md#macos-signing-and-notarization).
+Local releases sign with this Mac's keychain identity and notarize with its `apple-notary` profile. The secrets below are only for the CI fallback. The why and the details (what each secret is, the trust boundary, rotation) are in [desktop/README.md](desktop/README.md#macos-signing-and-notarization).
 
-The signing secrets live in a GitHub environment, so a workflow run from any branch other than `main` (or a `v*` tag) cannot reach them. Create it once: Settings → Environments → New environment `release-signing` → Deployment branches and tags → "Selected branches and tags" → add the branch `main` and the tag pattern `v*`. If other people can push to the repo, also protect `v*` tags (Settings → Rules → Rulesets, target tags `v*`, restrict creation), or anyone who can push a tag can reach the secrets. A release needs these six environment secrets, added on that same page; without them the macOS jobs fail and no GitHub Release is created (fix the secrets and re-run the failed jobs):
+The CI signing secrets live in a GitHub environment, so a workflow run from any branch other than `main` (or a `v*` tag) cannot reach them. Create it once: Settings → Environments → New environment `release-signing` → Deployment branches and tags → "Selected branches and tags" → add the branch `main` and the tag pattern `v*`. If other people can push to the repo, also protect `v*` tags (Settings → Rules → Rulesets, target tags `v*`, restrict creation), or anyone who can push a tag can reach the secrets. These are its six secrets:
 
 - `APPLE_CERTIFICATE`: the "Developer ID Application: Anh-Thi Dinh" certificate with its private key, exported from Keychain Access as `.p12`, then `base64 -i cert.p12 | pbcopy`.
 - `APPLE_CERTIFICATE_PASSWORD`: the password chosen at that export.
@@ -116,6 +128,6 @@ The signing secrets live in a GitHub environment, so a workflow run from any bra
 - `APPLE_API_ISSUER`, `APPLE_API_KEY`: the Issuer ID and Key ID of an App Store Connect API key (Users and Access → Integrations → App Store Connect API, role Developer).
 - `APPLE_API_KEY_P8`: that key's `AuthKey_<id>.p8`, as `base64 -i AuthKey_<id>.p8 | pbcopy`.
 
-Windows and Linux packages are unsigned. A signed dry run from `main`, without a tag or a release: `gh workflow run desktop.yml -f version=1.1.0-rc.1`, then download the `desktop-<channel>` artifacts from the run. Without the secrets, a dry run builds unsigned. The keys never meet dependency code: the `build` jobs (pnpm install, tests, vite, cargo) have no secrets and hand the macOS `.app` on as a tarball (`package-app.mjs --stage-only`); `sign-macos` runs on a fresh runner without installing dependencies, imports the keys and runs only `vpk` (`--pack-only`).
+Windows and Linux packages are unsigned. A CI dry run from `main`, without a tag or a release: `gh workflow run desktop.yml -f version=1.1.0-rc.1`, then download the `desktop-<channel>` artifacts from the run.
 
-The packId `LocalChat`, the bundle id `dev.coprimal.localchat`, the channel names (`osx-arm64`, `osx-x64`, `win-x64`, `linux-x64`, `linux-arm64`) and the asset names `releases.<channel>.json` are permanent: installed apps look for exactly these. `vpk` in `desktop.yml` must stay the same version as the `velopack` crate in `desktop/Cargo.toml`.
+The packId `LocalChat`, the bundle id `dev.coprimal.localchat`, the channel names (`osx-arm64`, `osx-x64`, `win-x64`, `linux-x64`, `linux-arm64`) and the asset names `releases.<channel>.json` are permanent: installed apps look for exactly these. `vpk` (`VPK_VERSION` in `scripts/release/release.sh`, and the `vpk` install steps in `desktop.yml`) must stay the same version as the `velopack` crate in `desktop/Cargo.toml`.

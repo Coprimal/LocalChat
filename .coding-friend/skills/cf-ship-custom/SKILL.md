@@ -4,7 +4,7 @@ This is a **version bump + changelog + tag** operation for LocalChat (one versio
 
 **Args** (optional): `[patch|minor|major]`
 
-How a release works: a `v<version>` tag pushed to `origin` triggers `.github/workflows/publish.yml`, which runs typecheck + tests, checks that the tag equals `v` + `package.json` version, builds the desktop app for all five channels (`desktop.yml`) and creates the GitHub Release from the `## v<version>` section of `CHANGELOG.md`, with the desktop packages attached. Nothing is published to npm.
+How a release works: the release is built on this Mac, not on CI. After the release commit is on `origin/main`, `scripts/release/release.sh build` builds the desktop app for all five channels from HEAD (macOS here, signed and notarized; Linux in Docker; Windows in the Windows build VM through VMPal), and `scripts/release/release.sh publish` checks the packages, pushes the tag `v<version>` and creates the GitHub Release from the `## v<version>` section of `CHANGELOG.md`, with the desktop packages attached. A pushed tag starts no workflow. Nothing is published to npm.
 
 ### Step B1: Get the release context
 
@@ -62,9 +62,9 @@ Proceed with the **standard cf-ship workflow**, with these specifics:
   git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin main
   ```
 
-### Step B5: Tag and push the tag
+### Step B5: Build, tag and publish
 
-**Guard: tag only `origin/main`'s HEAD.** Stop (report, do not tag) if any check fails:
+**Guard: release only `origin/main`'s HEAD.** Stop (report, do not release) if any check fails:
 
 ```bash
 git branch --show-current          # must be: main
@@ -73,30 +73,33 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" && echo OK
 test "v$(node -p "require('./package.json').version")" = "v{version}" && echo OK
 ```
 
-Then:
+Then build every channel. It takes a while (Linux x64 builds emulated); run it in the background and wait for it. `LOCALCHAT_WINDOWS_VM` is the VMPal name of the Windows VM (from the global VM list); the script starts the VM if it is off and shuts it down again afterwards. Docker must be running.
 
 ```bash
-git tag v{version}
-git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin v{version}
+LOCALCHAT_WINDOWS_VM=<Windows VM name> scripts/release/release.sh build
 ```
 
-Verify the release started (a push that prints success is not proof):
+If a channel fails, fix the cause, commit and push it, and run `scripts/release/release.sh build <channel>` for that channel; `publish` refuses channels built from another commit, so rebuild all of them after a new commit.
+
+Then publish (it checks the files, the binaries' architectures and the macOS signature, notarization and Gatekeeper first, then pushes the tag and creates the release as a draft before publishing it):
 
 ```bash
-git -c credential.helper= -c 'credential.helper=!gh auth git-credential' ls-remote --tags origin | grep -F "refs/tags/v{version}"
-gh run list --repo Coprimal/LocalChat --workflow=publish.yml --limit 3
+scripts/release/release.sh publish
 ```
 
-If the tag is missing or no `publish.yml` run appeared, report it; do not re-push silently.
-
-Then wait for that run and check that its last step started the coprimal.dev deploy (the tool's card there shows the latest release):
+Publishing fires `.github/workflows/notify-site.yml`, which redeploys coprimal.dev (the tool's card there shows the latest release). Check that it started:
 
 ```bash
-gh run watch <run id> --repo Coprimal/LocalChat --exit-status
-gh run list --repo Coprimal/coprimal.dev --workflow=pages.yml --event workflow_dispatch --limit 1
+gh run list --repo Coprimal/LocalChat --workflow=notify-site.yml --limit 1
 ```
 
-If the run failed, or no coprimal.dev run started after it, report it (an empty `GH_TOKEN` in step "Redeploy coprimal.dev" means the org secret `COPRIMAL_SITE_DEPLOY_TOKEN` is missing).
+If `publish` stopped halfway (for example an upload failed), run it again: it keeps the pushed tag, uploads into the draft and publishes it. Never delete or move the tag.
+
+Then clean the Windows VM (the VM's disk file does not shrink): start it if the build shut it down (`vmpal start <name> --wait --background`), run the command below and report the disk use it prints, then shut the VM down again if you started it.
+
+```bash
+LOCALCHAT_WINDOWS_VM=<Windows VM name> scripts/release/release.sh clean-windows
+```
 
 ### Step B6: Print the summary
 
@@ -105,11 +108,12 @@ Released LocalChat v{version}
   package.json  → {version}  (bumped from {old} | already bumped | first release)
   CHANGELOG.md  → ## v{version} ({date})
   commit        → chore(release): v{version}  ({hash}, pushed to main)
-  tag           → v{version} pushed → publish.yml: desktop builds + GitHub Release + coprimal.dev redeploy
+  release       → v{version}: 5 channels built locally, tag pushed, GitHub Release published ({url})
+  coprimal.dev  → notify-site.yml run {started | missing}
+  Windows VM    → build output deleted, disk {before} GB → {after} GB
   Not released  → {uncommitted files left untouched, or "none"}
 
-Check: https://github.com/Coprimal/LocalChat/actions
-Then:  gh release view v{version} --repo Coprimal/LocalChat --json assets -q '.assets[].name'
+Check: gh release view v{version} --repo Coprimal/LocalChat --json assets -q '.assets[].name'
 ```
 
 **NO CONFIRMATIONS:** do not ask about the bump level, the commit, the push or the tag. Decide and run.
@@ -120,7 +124,7 @@ Then:  gh release view v{version} --repo Coprimal/LocalChat --json assets -q '.a
 - Never bump when the file version is already ahead of the latest tag, or for the first release.
 - One version file only: root `package.json`. Do not touch `pnpm-lock.yaml` for a bump.
 - Never force-create or move a tag. If `v{version}` already exists, stop and report.
-- Push tags one at a time by name; never `git push --tags` or `git push origin main --tags`.
+- Tags are pushed only by `release.sh publish`; never `git push --tags` or `git push origin main --tags`.
 - Never run `npm publish`, `npm login` or `npm version`: nothing is published to npm.
 - Commits: author must be `Thi <me@dinhanhthi.com>` (the repo's local `user.email`). Check `git config user.email` before committing; if it is not `me@dinhanhthi.com`, stop and report.
 

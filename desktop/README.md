@@ -50,7 +50,7 @@ When updates run:
 - **At most once per version unattended.** If an unattended install fails (the old version comes back and finds the same package), `update-attempted` stops it from trying again by itself. The menu item still offers it.
 - **Off** in a dev run (the app was not installed by Velopack) and in a translocated macOS app (run from Downloads or a disk image). Translocation also turns off start at login.
 
-Trust: update packages are not signature-checked by Velopack. Anyone who can add files to a GitHub Release of `Coprimal/LocalChat` can ship code to every installed app, which is the same trust the npm package already places in npm publish rights. That is why the feed must be HTTPS (`LOCALCHAT_UPDATE_SOURCE` refuses `http://`), and why only the protected release workflow publishes releases (see below). Keep write access to the repo, and to its tags, to people you trust.
+Trust: update packages are not signature-checked by Velopack. Anyone who can add files to a GitHub Release of `Coprimal/LocalChat` can ship code to every installed app, which is the same trust the npm package already places in npm publish rights. That is why the feed must be HTTPS (`LOCALCHAT_UPDATE_SOURCE` refuses `http://`), and why releases are published only from the maintainer's machine (see below). Keep write access to the repo, and to its tags, to people you trust.
 
 Names that must never change, or installed apps stop finding updates: packId `LocalChat`, bundle id `dev.coprimal.localchat`, the five channel names, the asset names above, and the sidecar name `localchat-server`. The `vpk` CLI version must equal the `velopack` crate pin in `desktop/Cargo.toml` (`=1.2.161`).
 
@@ -64,37 +64,47 @@ Names that must never change, or installed apps stop finding updates: packId `Lo
 
 The output goes to `dist-app/releases/<channel>/`. `--version X.Y.Z` (or `X.Y.Z-pre`) overrides the `package.json` version, for update tests. Local builds are unsigned, unless you pass `--sign`.
 
-`--sign` (macOS only) signs and notarizes on this Mac, the way the other Coprimal apps ship. It takes the "Developer ID Application" identity from the login keychain and notarizes with the notarytool profile `apple-notary`, or the profile named in `LOCALCHAT_NOTARY_PROFILE`. Use it to get a signed macOS build in a few minutes for VM tests, instead of waiting for CI. Releases still come from CI, which builds all five channels from one tag.
+`--sign` (macOS only) signs and notarizes on this Mac, the way the other Coprimal apps ship. It takes the "Developer ID Application" identity from the login keychain and notarizes with the notarytool profile `apple-notary`, or the profile named in `LOCALCHAT_NOTARY_PROFILE`. Releases use it for both macOS channels (see below).
 
-## Release pipeline (GitHub Actions)
+`CARGO_BUILD_TARGET` makes it pick up the tray from `<target dir>/<triple>/release/`: that is how an x64 Node on an ARM machine (Rosetta on the Mac, emulation in Windows on ARM) builds an x64 channel, since the channel must match the Node that runs the script.
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`:
+## Release pipeline (local)
 
-1. **`verify`** runs the typecheck and tests and checks that the tag is `v` + the `package.json` version. Nothing goes to npm.
-2. **`desktop`** calls `.github/workflows/desktop.yml` with `release: true`. It has two jobs:
-   - **`build`**, one native runner per channel (`macos-15`, `macos-15-intel`, `windows-latest`, `ubuntu-22.04`, `ubuntu-22.04-arm`).
-     - It runs `pnpm install`, the tests and `cargo test`, then checks that the tag equals `v` + the `package.json` version.
-     - It runs `package-app.mjs --stage-only` and the sidecar smoke test (`scripts/smoke-sea.mjs`).
-     - Windows and Linux then pack (`--pack-only`) and upload `desktop-<channel>`.
-     - macOS uploads the staged `LocalChat.app` as `stage-<channel>.tgz`; the tarball keeps the executable bits.
-     - This job has **no secrets**.
-   - **`sign-macos`** (macOS channels, after `build`) runs on a fresh runner with the `release-signing` environment.
-     - It installs no dependencies: no `pnpm install`, no Rust.
-     - It downloads the tarball outside the checkout and checks it holds only `<channel>/LocalChat.app`, with no symlinks.
-     - It imports the signing keys and runs `package-app.mjs --pack-only`, so only `vpk` runs. Then it uploads `desktop-<channel>`.
-3. **`release`** (after both) downloads every `desktop-*` artifact and fails on a duplicate file name. It creates the GitHub Release with the `CHANGELOG.md` section as notes and the desktop files attached, then redeploys coprimal.dev. It is the only job with write access (`contents: write`), and it runs no build code.
+Releases are built on the maintainer's Mac by `scripts/release/release.sh`. CI took 15 to 25 minutes per release on five runners; locally the caches stay warm and nothing waits for a runner. A pushed tag starts no workflow.
 
-Why two macOS jobs: the build job runs third-party code (npm packages, their install scripts, Vite plugins, Rust build scripts and proc macros). If the keys were on that runner, a compromised dependency could copy them. The signing runner never runs that code, so a bad dependency can at worst taint one build, which shows up in review. It cannot steal the Developer ID for good.
+`release.sh build [channel...]` builds HEAD for each channel from `git archive HEAD` (never from the working tree, which must be clean) into `dist-app/release/vX.Y.Z/<channel>/`, and records the commit and a SHA-256 manifest of the files next to it:
 
-A signed dry run without a release: `gh workflow run desktop.yml --ref main -f version=1.1.0-rc.1`. The artifacts are attached to the run. Add `-f channels=win-x64,linux-arm64` to build only some channels. A small `plan` job turns that into the build matrix, and `sign-macos` is skipped when no macOS channel is asked for. A release always builds all five.
+- **`osx-arm64`:** a fresh copy of HEAD, `pnpm install`, the typecheck and tests, `cargo test`, then `package-app.mjs --sign` and the sidecar smoke test.
+- **`osx-x64`:** the same, without the JS tests, with an x64 Node 24 (downloaded once, checked against nodejs.org's SHA-256 list, kept outside nvm) and `CARGO_BUILD_TARGET=x86_64-apple-darwin`. The sidecar is the x64 Node itself; Cargo runs natively and cross-builds the tray, and `cargo test` runs the x86_64 tests through Rosetta. Both macOS channels use nvm's Node `v24.23.0` (the pinned `NODE_VERSION`) or its x64 twin, and check that the global `vpk` is the pinned version.
+- **`linux-arm64`, `linux-x64`:** Docker, from `scripts/release/linux.Dockerfile` (Ubuntu 22.04, the same apt packages CI installed, `squashfs-tools` for the AppImage, Rust stable, Node 24, .NET 8 and `vpk`). `linux-x64` runs emulated. HEAD goes in as a tar stream, and `scripts/release/build-linux.sh` runs `pnpm install`, `cargo test`, stage, smoke test, `ldd` and pack. The Cargo target, Cargo registry and pnpm store are bind-mounted from `<target dir>/docker-<channel>/`, on the external SSD.
+- **`win-x64`:** a Windows 11 ARM64 VM, driven with `vmpal exec` (its VMPal name in `LOCALCHAT_WINDOWS_VM`). HEAD is exported to `~/Downloads/LocalChat-release/src`, which the VM sees as `Z:\Downloads`. `scripts/release/build-windows.ps1` mirrors it into `C:\Build\LocalChat\src` with `robocopy /MIR` and builds on `C:` with an x64 Node (emulated) and `CARGO_BUILD_TARGET=x86_64-pc-windows-msvc`: `pnpm install`, `cargo test` (the x64 tests run emulated), stage, smoke test, pack. The packages come back through the same folder, which is deleted afterwards.
 
-Speed: in dry runs the build job caches Cargo (per channel, keyed on the rustc version and `desktop/Cargo.lock`) and the pnpm store. A release uses no cache and builds from scratch, so nothing a dependency left in a cache can reach a published package. The JS typecheck and tests run on `linux-x64` only, since `publish.yml` runs them again before a release. Notarization takes a few minutes, at Apple, wherever it runs.
+`release.sh publish` then:
+
+1. Checks that the tree is clean, on `main`, at `origin/main`, and that no published release `vX.Y.Z` exists. A rerun after a failure goes on where it stopped: a tag already pushed at HEAD is kept, and a draft release gets the files again (`--clobber`) before it is published.
+2. Checks each channel (`release.sh check` runs this step alone): built from HEAD; its files unchanged since the build (the manifest); its download file, `-full.nupkg` and `releases.<channel>.json` present; the tray and sidecar inside the `.nupkg` built for the channel's architecture (`file`); for macOS, `codesign --verify --deep --strict`, `stapler validate` and `spctl --assess` on the zip users download. No file name may appear twice.
+3. Pushes the tag (unless it is already there), creates the GitHub Release as a draft with the `CHANGELOG.md` section as notes and every file attached, then publishes it. Installed apps never see a release with files still missing, since they skip drafts.
+4. Publishing (`released`) starts `.github/workflows/notify-site.yml`, which redeploys coprimal.dev. It fires because `gh` uses the maintainer's token, not `GITHUB_TOKEN`.
+
+Trust boundary: the build runs third-party code (npm packages and their install scripts, Vite plugins, Rust build scripts and proc macros) on the same Mac that holds the Developer ID key and the `apple-notary` profile. That is the maintainer's everyday development setup anyway: `pnpm install` and `cargo build` run there daily. A compromised dependency could reach the keychain's signing identity there, with or without releases. The Linux and Windows builds run in a container and a VM and touch no key. Lockfiles are frozen (`pnpm install --frozen-lockfile`, and `cargo test --locked` fails on a stale `Cargo.lock` before the build), so a release installs exactly what was reviewed. The Cargo and pnpm caches persist between releases, for speed; CI released from scratch.
+
+### CI fallback
+
+`.github/workflows/publish.yml` ("Release") still builds a release on GitHub's runners, started by hand on an existing tag: `gh workflow run publish.yml --ref vX.Y.Z`. It runs:
+
+1. **`verify`**: the typecheck and tests, and checks that the tag is `v` + the `package.json` version.
+2. **`desktop`**: `.github/workflows/desktop.yml` with `release: true`. Its **`build`** jobs, one native runner per channel, run `pnpm install`, the tests, `package-app.mjs --stage-only` and the smoke test, with **no secrets**; Windows and Linux pack there. macOS hands the staged `LocalChat.app` as a tarball to **`sign-macos`**, which runs on a fresh runner with the `release-signing` environment, installs no dependencies, checks the tarball holds only `<channel>/LocalChat.app` without symlinks, imports the keys and runs only `vpk` (`--pack-only`).
+3. **`release`**: downloads every package, fails on a duplicate file name, deletes an existing release of that tag, creates the GitHub Release and redeploys coprimal.dev. It is the only job with write access.
+
+On CI the signing keys never meet dependency code, which a local build cannot offer. A CI dry run without a release: `gh workflow run desktop.yml --ref main -f version=1.1.0-rc.1` (add `-f channels=win-x64,linux-arm64` for some channels); dry runs cache Cargo and the pnpm store, a release builds from scratch.
 
 ## macOS signing and notarization
 
 Only macOS is signed. Windows shows a SmartScreen warning ("More info › Run anyway") and Linux needs nothing.
 
-`vpk pack` does the signing when the job exports these variables (vpk reads any option from `VPK_<OPTION>`):
+A local release signs with the login keychain's "Developer ID Application" identity and notarizes with the notarytool profile `apple-notary` (`package-app.mjs --sign`). The rest of this section is about the CI fallback, which cannot use either.
+
+On CI, `vpk pack` does the signing when the job exports these variables (vpk reads any option from `VPK_<OPTION>`):
 
 - `VPK_SIGN_APP_IDENTITY`: the "Developer ID Application" identity, read from the imported certificate.
 - `VPK_NOTARY_PROFILE`: the notarytool profile name.
@@ -134,7 +144,7 @@ The other Coprimal apps (Histq, SegDown, CmdTab, EchoDiar, FastMoji, Dblore) sig
 
 LocalChat cannot use it:
 
-- It notarizes on GitHub's runners, because Windows and Linux are built there anyway and the whole release runs from one tag.
+- On CI it would notarize on GitHub's runners.
 - Moving `apple-notary` there would mean taking the app-specific password out of the keychain into a secret, and it unlocks more of the Apple ID than notarization.
 
 An App Store Connect API key is what Apple recommends for CI. It can be revoked on its own without touching the Apple ID, and its role can be limited. The `localchat-notary` profile in the workflow is built from that key, on the runner, for one job only.
@@ -143,12 +153,12 @@ An App Store Connect API key is what Apple recommends for CI. It can be revoked 
 | --- | --- | --- |
 | Holds | Apple ID + app-specific password | App Store Connect API key (`.p8` + Key ID + Issuer ID) |
 | Lives in | This Mac's login keychain, permanently | A throwaway keychain on a GitHub runner, for one job |
-| Used by | Local `build-and-notarize.sh` / `ship.sh`, and LocalChat's `package-app.mjs --sign` | `vpk pack` in `sign-macos` |
+| Used by | Local `build-and-notarize.sh` / `ship.sh`, and LocalChat's `package-app.mjs --sign` (local releases) | `vpk pack` in `sign-macos` (CI fallback) |
 | Revoke | App-specific passwords at account.apple.com | Revoke the key in App Store Connect › Team Keys |
 
 ## Rotating or revoking
 
-- **Developer ID certificate expires or is replaced:** export the new one as above and set `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` again. Installed apps should keep updating: Velopack 1.2 does not require the new version to carry the same certificate, and macOS checks each version's own signature. Confirm with a dry run before the next tag.
+- **Developer ID certificate expires or is replaced:** export the new one as above and set `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` again. Installed apps should keep updating: Velopack 1.2 does not require the new version to carry the same certificate, and macOS checks each version's own signature. Confirm with a signed local build (`pnpm package:app --sign`) before the next release.
 - **API key leaked or replaced:**
   1. Create a new key (Developer role) in App Store Connect.
   2. Set `APPLE_API_KEY` and `APPLE_API_KEY_P8` again.
@@ -163,5 +173,7 @@ An App Store Connect API key is what Apple recommends for CI. It can be revoked 
 - **`sign-macos` does not start ("not allowed to deploy to release-signing"):** the run is not on `main` or a `v*` tag.
 - **"No 'Developer ID Application' identity":** the `.p12` holds another certificate type, such as Apple Development.
 - **Notarization fails:** the vpk log prints the notarytool submission id. On a Mac, `xcrun notarytool log <id> --keychain-profile apple-notary` shows Apple's reasons. Submissions belong to the team, so a profile of the same team should be able to read them; otherwise store a profile from the API key.
-- **A tag but no GitHub Release:** a desktop job failed. Fix the cause, then re-run the failed jobs of that workflow run. Do not push the tag again.
+- **`release.sh publish` refuses a channel ("built from another commit" or "the files changed since the build"):** a commit landed after that build, or something touched `dist-app/release/`. Run `release.sh build` again for every channel.
+- **`release.sh publish` stopped after pushing the tag** (an upload or network failure): run it again. It keeps the tag, uploads into the draft and publishes it. Do not delete or move the tag.
+- **win-x64 fails in the VM:** run the same `vmpal exec ... build-windows.ps1` command by hand to see the whole output; the build tree stays in `C:\Build\LocalChat`.
 - **An installed app does not update:** read `localchat-app.log` for `[update]` lines. Check that the release is not a prerelease and that it carries `releases.<channel>.json`. Remember the app never installs by itself while a chat tab is open or the server is stopped.

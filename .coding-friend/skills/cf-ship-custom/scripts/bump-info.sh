@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bump-info.sh — Print the release context of LocalChat for /cf-ship.
 # Usage: bash bump-info.sh [patch|minor|major]
-# One version (package.json), tags v<version> on origin; the tag's .github/workflows/publish.yml builds the desktop app and the GitHub Release.
+# One version (package.json), tags v<version> on origin; scripts/release/release.sh builds the desktop app locally and creates the tag and the GitHub Release.
 
 set -euo pipefail
 
