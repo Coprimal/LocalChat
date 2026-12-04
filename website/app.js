@@ -54,7 +54,7 @@ const LINES = [
   ['c-ok', 'LocalChat is running.'],
   ['', ''],
   ['', '  This machine:   <span class="c-url">http://localhost</span>'],
-  ['', '  Other devices:  <span class="c-url">http://localchat.local</span>'],
+  ['', '  Other devices:  <span class="c-url">http://chat.local</span>'],
   ['', '                  <span class="c-url">http://192.168.1.24</span>'],
   ['', '  Admin:          <span class="c-url">http://localhost/admin</span> (this machine only)'],
   ['', ''],

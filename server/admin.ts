@@ -47,7 +47,7 @@ function ownAddress(addr: string): boolean {
 }
 
 /**
- * Looser than isLocal: also this machine through its own network address (http://localchat.local). Decides only
+ * Looser than isLocal: also this machine through its own network address (http://chat.local). Decides only
  * whether the welcome screen links to the admin page; the page itself still needs isLocal.
  */
 export function fromThisMachine(req: FastifyRequest): boolean {

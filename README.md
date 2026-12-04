@@ -30,23 +30,23 @@ On the host machine (Node 22.18 or later):
 npx @coprimal/localchat
 ```
 
-Then, on any device on the same network, open `http://localchat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
+Then, on any device on the same network, open `http://chat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
 
 The terminal prints every address:
 
-| Who               | Open                                             |
-| ----------------- | ------------------------------------------------ |
-| The host machine  | `http://localhost` (or `http://localchat.local`) |
-| Other devices     | `http://localchat.local`, or `http://<host IP>`  |
-| Admin (host only) | `http://localhost/admin`                         |
+| Who               | Open                                        |
+| ----------------- | ------------------------------------------- |
+| The host machine  | `http://localhost` (or `http://chat.local`) |
+| Other devices     | `http://chat.local`, or `http://<host IP>`  |
+| Admin (host only) | `http://localhost/admin`                    |
 
-Port 80 is used when it is free; otherwise LocalChat takes 8080 (or any free port) and every address gets it, such as `http://localchat.local:8080`. If another LocalChat already answers to `localchat.local`, this one becomes `localchat-2.local`.
+Port 80 is used when it is free; otherwise LocalChat takes 8080 (or any free port) and every address gets it, such as `http://chat.local:8080`. If another LocalChat already answers to `chat.local`, this one becomes `chat-2.local`.
 
 ## Options
 
 ```text
 --port <n>          Port (default: 80, else 8080, else any free port)
---name <name>       mDNS name, served as http://<name>.local (default: localchat)
+--name <name>       mDNS name, served as http://<name>.local (default: chat)
 --data <dir>        Data folder (default: ~/.localchat)
 --max-upload <MB>   Largest upload in MB (default: 50)
 ```

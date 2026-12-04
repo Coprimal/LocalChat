@@ -19,7 +19,7 @@ Hosts a chat server for everyone on this network.
 
 Options:
   --port <n>          Port (default: 80, else 8080, else any free port)
-  --name <name>       mDNS name, served as http://<name>.local (default: localchat)
+  --name <name>       mDNS name, served as http://<name>.local (default: chat)
   --data <dir>        Data folder (default: ~/.localchat). The admin page can move
                       the data elsewhere; this folder then remembers where
   --max-upload <MB>   Largest upload in MB (default: 50)
@@ -40,7 +40,7 @@ try {
     allowPositionals: true,
     options: {
       port: { type: 'string' },
-      name: { type: 'string', default: 'localchat' },
+      name: { type: 'string', default: 'chat' },
       data: { type: 'string', default: join(homedir(), '.localchat') },
       'max-upload': { type: 'string', default: '50' },
       help: { type: 'boolean', short: 'h' },

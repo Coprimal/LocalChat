@@ -52,9 +52,9 @@ test('the admin API answers only this machine', async () => {
 
 test('the welcome screen links to the admin page only on this machine', async () => {
   const link = async (remoteAddress?: string, headers: Record<string, string> = {}) =>
-    (await app.inject({ url: '/api/admin-link', remoteAddress, headers: { host: 'localchat.local', ...headers } })).json().show;
+    (await app.inject({ url: '/api/admin-link', remoteAddress, headers: { host: 'chat.local', ...headers } })).json().show;
   assert.equal(await link(), true);
-  // This machine through its own network address (http://localchat.local) too.
+  // This machine through its own network address (http://chat.local) too.
   const own = Object.values(networkInterfaces()).flat().find((a) => a && !a.internal)?.address;
   if (own) assert.equal(await link(own), true);
   assert.equal(await link('192.0.2.7'), false);
