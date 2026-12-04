@@ -46,7 +46,7 @@ Unplug and replug: macOS mounts the volume at `/Volumes/Thi2TB` again. The path 
 
 ## Desktop app
 
-The desktop app is a windowless Rust tray app (`desktop/`) that runs the server as a sidecar: `localchat-server`, a Node single executable application built from `server/`. Velopack installs it and updates it from GitHub Releases. The npm CLI is unchanged.
+The desktop app is a windowless Rust tray app (`desktop/`) that runs the server as a sidecar: `localchat-server`, a Node single executable application built from `server/`. Velopack installs it and updates it from GitHub Releases. The npm CLI is unchanged. How it all works (updates, the release pipeline, signing, the secrets and how to rotate them) is in [desktop/README.md](desktop/README.md).
 
 Prerequisites:
 
@@ -109,6 +109,8 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`: it publishes to npm
 The npm trusted publisher must keep pointing to `Coprimal/LocalChat` and `publish.yml`. If the repo or the workflow file is renamed, update it on npmjs.com, or `npm publish --provenance` fails.
 
 ### Desktop app signing
+
+The why and the details (what each secret is, the trust boundary between the build and signing jobs, why an App Store Connect API key and not the local `apple-notary` profile, rotation) are in [desktop/README.md](desktop/README.md#macos-signing-and-notarization).
 
 The signing secrets live in a GitHub environment, so a workflow run from any branch other than `main` (or a `v*` tag) cannot reach them. Create it once: Settings → Environments → New environment `release-signing` → Deployment branches and tags → "Selected branches and tags" → add the branch `main` and the tag pattern `v*`. If other people can push to the repo, also protect `v*` tags (Settings → Rules → Rulesets, target tags `v*`, restrict creation), or anyone who can push a tag can reach the secrets. A release needs these six environment secrets, added on that same page; without them the macOS jobs fail and no GitHub Release is created (npm is already out: fix the secrets and re-run the failed jobs):
 
