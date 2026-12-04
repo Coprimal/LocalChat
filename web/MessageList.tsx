@@ -481,8 +481,8 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
   const mine = m.userId === me.id;
   const author = users.get(m.userId);
   const name = author?.displayName ?? 'Unknown';
-  // Code blocks scroll sideways; the toolbar's Wrap lines wraps them in this message only.
-  const [wrap, setWrap] = useState(false);
+  // Code blocks wrap by default; the toolbar's Unwrap lines makes them scroll sideways in this message only.
+  const [wrap, setWrap] = useState(true);
 
   const html = useMemo(() => {
     if (deleted) return '';
