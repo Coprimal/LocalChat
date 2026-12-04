@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.6 (2026-12-04)
+
+- The hover toolbar of a message now shows Copy and Wrap lines (the latter only on messages with a code block); React and Reply moved into the "..." menu. ([#a6dfac9](https://github.com/Coprimal/LocalChat/commit/a6dfac9))
+- New Settings in the avatar menu: choose which of React, Reply, Copy and Wrap lines sit in the toolbar. The choice applies at once and is kept in this browser. ([#a6dfac9](https://github.com/Coprimal/LocalChat/commit/a6dfac9))
+
 ## v1.0.5 (2026-12-03)
 
 - Messages are now chat bubbles, as in Messenger and Teams: yours on the right, everyone else's on the left, with the avatar outside the bubble and rounded corners that join within a run of messages. ([#4137eca](https://github.com/Coprimal/LocalChat/commit/4137eca))
