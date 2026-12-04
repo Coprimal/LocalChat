@@ -100,7 +100,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   const [flashId, setFlashId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [pickerId, setPickerId] = useState<number | null>(null);
-  // The "..." menu of one message: the actions not in its toolbar, then pin, edit, delete.
+  // The "..." menu of one message: the actions not in its toolbar, then edit, delete.
   const [menuId, setMenuId] = useState<number | null>(null);
   const quick = useQuickActions();
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
@@ -534,6 +534,13 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
         <path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7ZM13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" />
       ),
     },
+    {
+      id: 'pin',
+      label: m.pinnedAt == null ? 'Pin' : 'Unpin',
+      onClick: () => actions.pin(m),
+      pressed: m.pinnedAt != null,
+      icon: <path d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17" />,
+    },
   ];
   // Wrap lines only acts on code blocks.
   if (html.includes('<pre')) {
@@ -689,9 +696,6 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
                           {t.label}
                         </button>
                       ))}
-                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.pin(m)}>
-                      {m.pinnedAt == null ? 'Pin' : 'Unpin'}
-                    </button>
                     {mine && (
                       <>
                         <button className="menu-item" type="button" role="menuitem" onClick={() => actions.edit(m)}>

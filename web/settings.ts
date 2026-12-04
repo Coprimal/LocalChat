@@ -5,6 +5,7 @@ export const QUICK_ACTIONS = [
   { id: 'react', label: 'React' },
   { id: 'reply', label: 'Reply' },
   { id: 'copy', label: 'Copy' },
+  { id: 'pin', label: 'Pin' },
   { id: 'wrap', label: 'Wrap lines (code blocks)' },
 ] as const;
 
