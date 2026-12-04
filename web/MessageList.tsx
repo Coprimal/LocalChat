@@ -545,79 +545,134 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
           </div>
         )}
 
-        {(deleted || html || reply) && (
-          <div className="msg-bubble">
-            {reply && !deleted && (
-              <button className="msg-reply" type="button" onClick={() => actions.jump(reply.id)} title="Go to the original message">
-                <strong>{nameOf(users, reply.userId)}</strong>
-                <span className={replyDeleted ? 'msg-reply-text deleted' : 'msg-reply-text'}>
-                  {replyDeleted ? 'Message deleted' : plainText(replyText) || 'Attachment'}
-                </span>
-              </button>
+        {/* Bubble and files, with the toolbar beside them, centred on their height (Messenger) */}
+        <div className="msg-body">
+          <div className="msg-content">
+            {(deleted || html || reply) && (
+              <div className="msg-bubble">
+                {reply && !deleted && (
+                  <button className="msg-reply" type="button" onClick={() => actions.jump(reply.id)} title="Go to the original message">
+                    <strong>{nameOf(users, reply.userId)}</strong>
+                    <span className={replyDeleted ? 'msg-reply-text deleted' : 'msg-reply-text'}>
+                      {replyDeleted ? 'Message deleted' : plainText(replyText) || 'Attachment'}
+                    </span>
+                  </button>
+                )}
+
+                {deleted ? (
+                  <p className="msg-deleted">Message deleted</p>
+                ) : (
+                  html && <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+                )}
+              </div>
             )}
 
-            {deleted ? (
-              <p className="msg-deleted">Message deleted</p>
-            ) : (
-              html && <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+            {!deleted && m.attachments.length > 0 && (
+              <div className="msg-files">
+                {m.attachments.map((a) =>
+                  INLINE_IMAGES.has(a.mime) ? (
+                    <a
+                      className="msg-image"
+                      key={a.id}
+                      href={fileUrl(a)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={a.name}
+                      onClick={(e) => {
+                        // A modified click still opens the image in a new tab.
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                        e.preventDefault();
+                        actions.view(a);
+                      }}
+                    >
+                      <img src={fileUrl(a)} alt={a.name} loading="lazy" decoding="async" />
+                    </a>
+                  ) : (
+                    <a
+                      className="file-card"
+                      key={a.id}
+                      href={fileUrl(a)}
+                      download={a.name}
+                      title={previewKind(a.name, a.mime) ? a.name : `Download ${a.name}`}
+                      onClick={(e) => {
+                        // A modified click, or a file the page can't show, still downloads.
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !previewKind(a.name, a.mime)) return;
+                        e.preventDefault();
+                        actions.view(a);
+                      }}
+                    >
+                      <span className="file-icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24">
+                          <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                            <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
+                            <path d="M14 3v5h5" />
+                          </g>
+                        </svg>
+                      </span>
+                      <span className="file-text">
+                        <span className="file-name">{a.name}</span>
+                        <span className="file-size">{formatSize(a.size)}</span>
+                      </span>
+                      <span className="file-download" aria-hidden="true">
+                        ↓
+                      </span>
+                    </a>
+                  ),
+                )}
+              </div>
             )}
           </div>
-        )}
 
-        {!deleted && m.attachments.length > 0 && (
-          <div className="msg-files">
-            {m.attachments.map((a) =>
-              INLINE_IMAGES.has(a.mime) ? (
-                <a
-                  className="msg-image"
-                  key={a.id}
-                  href={fileUrl(a)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={a.name}
-                  onClick={(e) => {
-                    // A modified click still opens the image in a new tab.
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    e.preventDefault();
-                    actions.view(a);
-                  }}
-                >
-                  <img src={fileUrl(a)} alt={a.name} loading="lazy" decoding="async" />
-                </a>
-              ) : (
-                <a
-                  className="file-card"
-                  key={a.id}
-                  href={fileUrl(a)}
-                  download={a.name}
-                  title={previewKind(a.name, a.mime) ? a.name : `Download ${a.name}`}
-                  onClick={(e) => {
-                    // A modified click, or a file the page can't show, still downloads.
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !previewKind(a.name, a.mime)) return;
-                    e.preventDefault();
-                    actions.view(a);
-                  }}
-                >
-                  <span className="file-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24">
-                      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-                        <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
-                        <path d="M14 3v5h5" />
-                      </g>
-                    </svg>
-                  </span>
-                  <span className="file-text">
-                    <span className="file-name">{a.name}</span>
-                    <span className="file-size">{formatSize(a.size)}</span>
-                  </span>
-                  <span className="file-download" aria-hidden="true">
-                    ↓
-                  </span>
-                </a>
-              ),
-            )}
-          </div>
-        )}
+          {/* Beside the bubble as in Messenger: React and Reply, the rest in "...". */}
+          {!deleted && (
+            <div className="msg-actions" role="toolbar" aria-label="Message actions">
+              <ToolButton label="React" onClick={() => actions.togglePicker(m)} pressed={picker}>
+                <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
+              </ToolButton>
+              <ToolButton label="Reply" onClick={() => actions.reply(m)}>
+                <path d="M8.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5M16.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5" />
+              </ToolButton>
+              <span className="msg-more">
+                <ToolButton label="More" onClick={() => actions.toggleMenu(m)} pressed={menu}>
+                  <path d="M4.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M13.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
+                </ToolButton>
+                {menu && (
+                  <div className="popover msg-menu" ref={flipIfClipped} role="menu" aria-label="More actions">
+                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.copy(m)}>
+                      Copy
+                    </button>
+                    {html.includes('<pre') && (
+                      <button
+                        className="menu-item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setWrap((w) => !w);
+                          actions.toggleMenu(m);
+                        }}
+                      >
+                        {wrap ? 'Unwrap lines' : 'Wrap lines'}
+                      </button>
+                    )}
+                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.pin(m)}>
+                      {m.pinnedAt == null ? 'Pin' : 'Unpin'}
+                    </button>
+                    {mine && (
+                      <>
+                        <button className="menu-item" type="button" role="menuitem" onClick={() => actions.edit(m)}>
+                          Edit
+                        </button>
+                        <button className="menu-item danger" type="button" role="menuitem" onClick={() => actions.remove(m)}>
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </span>
+            </div>
+          )}
+        </div>
 
         {!deleted && m.reactions.length > 0 && (
           <div className="reactions">
@@ -660,56 +715,6 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
           </div>
         )}
       </div>
-
-      {/* Beside the bubble as in Messenger: React and Reply, the rest in "...". */}
-      {!deleted && (
-        <div className="msg-actions" role="toolbar" aria-label="Message actions">
-          <ToolButton label="React" onClick={() => actions.togglePicker(m)} pressed={picker}>
-            <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
-          </ToolButton>
-          <ToolButton label="Reply" onClick={() => actions.reply(m)}>
-            <path d="M8.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5M16.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5" />
-          </ToolButton>
-          <span className="msg-more">
-            <ToolButton label="More" onClick={() => actions.toggleMenu(m)} pressed={menu}>
-              <path d="M4.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M13.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
-            </ToolButton>
-            {menu && (
-              <div className="popover msg-menu" ref={flipIfClipped} role="menu" aria-label="More actions">
-                <button className="menu-item" type="button" role="menuitem" onClick={() => actions.copy(m)}>
-                  Copy
-                </button>
-                {html.includes('<pre') && (
-                  <button
-                    className="menu-item"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setWrap((w) => !w);
-                      actions.toggleMenu(m);
-                    }}
-                  >
-                    {wrap ? 'Unwrap lines' : 'Wrap lines'}
-                  </button>
-                )}
-                <button className="menu-item" type="button" role="menuitem" onClick={() => actions.pin(m)}>
-                  {m.pinnedAt == null ? 'Pin' : 'Unpin'}
-                </button>
-                {mine && (
-                  <>
-                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.edit(m)}>
-                      Edit
-                    </button>
-                    <button className="menu-item danger" type="button" role="menuitem" onClick={() => actions.remove(m)}>
-                      Delete
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </span>
-        </div>
-      )}
     </div>
   );
 }

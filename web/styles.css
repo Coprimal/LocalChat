@@ -1966,6 +1966,7 @@ a.menu-item {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease-out);
 }
 
 .msg:hover .msg-side-time,
@@ -1988,6 +1989,34 @@ a.menu-item {
 
 .msg-main > * {
   max-width: 100%;
+}
+
+/* Bubble and files in one column, the hover toolbar beside it, centred on its height */
+.msg-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.msg-mine .msg-body {
+  flex-direction: row-reverse;
+}
+
+.msg-content {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.msg-content > * {
+  max-width: 100%;
+}
+
+.msg-mine .msg-content {
+  align-items: flex-end;
 }
 
 /* The bubble: the same padding on every side, round corners except where it joins the
@@ -2472,15 +2501,16 @@ a.menu-item {
   color: var(--color-accent-text);
 }
 
-/* Hover toolbar (desktop): beside the bubble as in Messenger, on the right of others' messages and
-   on the left of mine, React nearest the bubble. Long-press toolbar (touch): a card above the message. */
+/* Hover toolbar (desktop): small round buttons right beside the bubble as in Messenger, on the right
+   of others' messages and on the left of mine, React nearest the bubble. It slides out from the bubble
+   as it fades in, and leaves faster than it came. Long-press toolbar (touch): a card above the message. */
 
 .msg-actions {
   flex: none;
-  align-self: center;
   display: flex;
-  gap: var(--space-3xs);
+  gap: var(--space-2xs);
   opacity: 0;
+  transform: translateX(calc(-1 * var(--space-2xs)));
   pointer-events: none;
   transition:
     opacity var(--dur-micro) var(--ease-out),
@@ -2488,8 +2518,29 @@ a.menu-item {
 }
 
 .msg-mine .msg-actions {
-  order: -1;
   flex-direction: row-reverse;
+  transform: translateX(var(--space-2xs));
+}
+
+@media (hover: hover) {
+  .msg-actions .tool-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    background: var(--color-paper-3);
+    color: var(--color-ink-2);
+  }
+
+  .msg-actions .tool-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .msg-actions .tool-btn:hover:not(:disabled),
+  .msg-actions .tool-btn[aria-pressed='true'] {
+    background: var(--color-paper-4);
+    color: var(--color-ink);
+  }
 }
 
 .msg-more {
@@ -2514,6 +2565,7 @@ a.menu-item {
     opacity: 1;
     transform: none;
     pointer-events: auto;
+    transition-duration: var(--dur-short);
   }
 }
 
@@ -2522,6 +2574,7 @@ a.menu-item {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+  transition-duration: var(--dur-short);
 }
 
 .tool-btn {
@@ -2626,11 +2679,15 @@ a.menu-item {
     user-select: none;
   }
 
-  .msg-actions {
+  /* Placed on .msg-main: from the left edge of others' messages, the right edge of mine */
+  .msg-actions,
+  .msg-mine .msg-actions {
     position: absolute;
     top: -40px;
-    right: var(--space-lg);
+    left: 0;
     z-index: var(--z-raised);
+    flex-direction: row;
+    gap: var(--space-3xs);
     padding: var(--space-3xs);
     border-radius: var(--radius);
     background: var(--color-surface);
@@ -2639,7 +2696,8 @@ a.menu-item {
   }
 
   .msg-mine .msg-actions {
-    flex-direction: row;
+    left: auto;
+    right: 0;
   }
 
   .msg-first .msg-actions {
@@ -3144,10 +3202,6 @@ emoji-picker {
 
   .msg-main {
     max-width: 85%;
-  }
-
-  .msg-actions {
-    right: var(--space-sm);
   }
 
   .msg-start,
@@ -3861,6 +3915,7 @@ emoji-picker {
   .quick-emoji:hover,
   .quick-emoji:active,
   .msg-actions,
+  .msg-mine .msg-actions,
   .is-leaving .modal,
   .is-leaving .lightbox-img,
   .is-leaving .doc-view,
