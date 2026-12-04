@@ -1,6 +1,6 @@
 {
   "name": "@coprimal/localchat",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Chat with everyone on your Wi-Fi: one command hosts a LAN chat server with a web UI.",
   "keywords": [
     "chat",
