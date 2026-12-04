@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.4 (2026-12-03)
+
+- The admin page opens again only at `localhost`, `127.0.0.1` or the machine's own IP address, not at `http://chat.local/admin` as v1.0.3 allowed: another device on the network could answer for a `*.local` name. The chat's "Admin" link goes to `localhost`. ([#4d27da1](https://github.com/Coprimal/LocalChat/commit/4d27da1))
+- `pnpm dev`: `/admin` no longer shows source code instead of the page. ([#2898d51](https://github.com/Coprimal/LocalChat/commit/2898d51))
+
 ## v1.0.3 (2026-12-03)
 
 - The admin page now opens at the same host as the chat (`http://chat.local/admin`), so the signed-in users and data stay the same when you switch between them. ([#2898d51](https://github.com/Coprimal/LocalChat/commit/2898d51))
