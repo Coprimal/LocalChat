@@ -68,14 +68,42 @@ jobs:
         if: steps.npm.outputs.published != 'true'
         run: npm publish --provenance
 
+  # Builds and signs the tray app for every channel (.github/workflows/desktop.yml).
+  # A called workflow gets at most the permissions its calling job grants (top level is {}).
+  # No secrets passed: its job reads the signing secrets from the `release-signing` environment.
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+    with:
+      release: true
+    permissions:
+      contents: read
+
   release:
-    needs: publish
+    needs: [publish, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      - name: Download desktop packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist-app/artifacts
+
+      # Each channel's files carry its name; a clash would silently replace another channel's file.
+      - name: Collect desktop packages
+        run: |
+          mkdir -p dist-app/releases
+          dupes="$(find dist-app/artifacts -type f -exec basename {} \; | sort | uniq -d)"
+          if [ -n "$dupes" ]; then
+            echo "::error::Duplicate desktop file names: $dupes"
+            exit 1
+          fi
+          find dist-app/artifacts -type f -exec mv {} dist-app/releases/ \;
+          ls -l dist-app/releases
 
       - name: Extract version from tag
         id: version
@@ -121,7 +149,8 @@ jobs:
         run: |
           gh release create "$TAG" \
             --title "$TAG" \
-            --notes-file /tmp/release-body.md
+            --notes-file /tmp/release-body.md \
+            dist-app/releases/*
 
       # A release created with GITHUB_TOKEN starts no "release" workflow, so notify-site.yml does not run for it:
       # start the coprimal.dev deploy here, so this tool's card there shows the new version.

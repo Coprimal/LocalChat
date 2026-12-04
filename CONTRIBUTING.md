@@ -98,7 +98,7 @@ Before each run delete `~/Library/Application Support/LocalChat/update-attempted
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`: it publishes to npm with OIDC trusted publishing (no npm token stored anywhere) and `--provenance`, then creates the GitHub Release from `CHANGELOG.md`. npm only lets you add a trusted publisher to a package that already exists, so the first version goes out by hand.
+Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`: it publishes to npm with OIDC trusted publishing (no npm token stored anywhere) and `--provenance`, builds the desktop app on five native runners (`.github/workflows/desktop.yml`), then creates the GitHub Release from `CHANGELOG.md` with the desktop packages attached. Installed apps update from those release files. npm only lets you add a trusted publisher to a package that already exists, so the first version goes out by hand.
 
 1. **Log in:** `npm login`, then `npm whoami`.
 2. **First publish (once):** `pnpm install && npm publish --access public`. `prepublishOnly` builds and runs `scripts/check-package.mjs` first. The package is `@coprimal/localchat` (npm refuses `localchat` as too similar to `local-chat`), so it needs the npm org `coprimal`. With a passkey instead of an OTP, publish from a real terminal with npm 11 or later (`npx -y npm@11 publish --access public`): it prints a browser link and waits, while npm 10 only fails with `EOTP`.
@@ -107,3 +107,17 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`: it publishes to npm
 5. **Check:** `npm view @coprimal/localchat version` shows the new version, `npx @coprimal/localchat@latest --help` works, and the npm page shows the provenance badge.
 
 The npm trusted publisher must keep pointing to `Coprimal/LocalChat` and `publish.yml`. If the repo or the workflow file is renamed, update it on npmjs.com, or `npm publish --provenance` fails.
+
+### Desktop app signing
+
+The signing secrets live in a GitHub environment, so a workflow run from any branch other than `main` (or a `v*` tag) cannot reach them. Create it once: Settings → Environments → New environment `release-signing` → Deployment branches and tags → "Selected branches and tags" → add the branch `main` and the tag pattern `v*`. If other people can push to the repo, also protect `v*` tags (Settings → Rules → Rulesets, target tags `v*`, restrict creation), or anyone who can push a tag can reach the secrets. A release needs these six environment secrets, added on that same page; without them the macOS jobs fail and no GitHub Release is created (npm is already out: fix the secrets and re-run the failed jobs):
+
+- `APPLE_CERTIFICATE`: the "Developer ID Application: Anh-Thi Dinh" certificate with its private key, exported from Keychain Access as `.p12`, then `base64 -i cert.p12 | pbcopy`.
+- `APPLE_CERTIFICATE_PASSWORD`: the password chosen at that export.
+- `KEYCHAIN_PASSWORD`: any random string; it locks the throwaway keychain on the runner.
+- `APPLE_API_ISSUER`, `APPLE_API_KEY`: the Issuer ID and Key ID of an App Store Connect API key (Users and Access → Integrations → App Store Connect API, role Developer).
+- `APPLE_API_KEY_P8`: that key's `AuthKey_<id>.p8`, as `base64 -i AuthKey_<id>.p8 | pbcopy`.
+
+Windows and Linux packages are unsigned. A signed dry run from `main`, without a tag or a release: `gh workflow run desktop.yml -f version=1.1.0-rc.1`, then download the `desktop-<channel>` artifacts from the run. Without the secrets, a dry run builds unsigned. The keys never meet dependency code: the `build` jobs (pnpm install, tests, vite, cargo) have no secrets and hand the macOS `.app` on as a tarball (`package-app.mjs --stage-only`); `sign-macos` runs on a fresh runner without installing dependencies, imports the keys and runs only `vpk` (`--pack-only`).
+
+The packId `LocalChat`, the bundle id `dev.coprimal.localchat`, the channel names (`osx-arm64`, `osx-x64`, `win-x64`, `linux-x64`, `linux-arm64`) and the asset names `releases.<channel>.json` are permanent: installed apps look for exactly these. `vpk` in `desktop.yml` must stay the same version as the `velopack` crate in `desktop/Cargo.toml`.

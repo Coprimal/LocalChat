@@ -1,0 +1,319 @@
+name: Desktop app
+
+# Builds the tray app (Rust + Node SEA sidecar) on one native runner per channel and packs it with
+# Velopack. Called by publish.yml on a tag (release: true, macOS signing required); started by hand
+# for a signed dry run: gh workflow run desktop.yml -f version=1.1.0-rc.1
+# The channel names, packId LocalChat and bundle id dev.coprimal.localchat are permanent: installed
+# apps look for releases.<channel>.json under them.
+#
+# Trust boundary: `build` runs every dependency (pnpm install, tests, vite, cargo build.rs and
+# proc-macros) and never sees a secret. `sign-macos` runs on a fresh runner with no dependency
+# install: it takes the built LocalChat.app, imports the keys and runs only vpk (codesign,
+# notarytool). Its secrets live in the `release-signing` environment, which only main and v* tags
+# may use.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version (X.Y.Z or X.Y.Z-pre); empty = package.json"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE: ${{ inputs.release && 'true' || 'false' }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: build ${{ matrix.channel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, channel: osx-arm64 }
+          - { runner: macos-15-intel, channel: osx-x64 }
+          - { runner: windows-latest, channel: win-x64 }
+          - { runner: ubuntu-22.04, channel: linux-x64 }
+          - { runner: ubuntu-22.04-arm, channel: linux-arm64 }
+    env:
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # No `version:` input: the pnpm version comes from `packageManager` in package.json.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # The Node that builds the sidecar is the runtime that ships (scripts/build-sea.mjs).
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and test
+        run: pnpm typecheck && pnpm test
+
+      - name: Test the tray app
+        run: cargo test --manifest-path desktop/Cargo.toml
+
+      - name: Check tag matches package version
+        if: env.RELEASE == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          EXPECTED="v$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$EXPECTED" ]; then
+            echo "::error::Tag $TAG does not match package.json version $EXPECTED"
+            exit 1
+          fi
+
+      - name: Build and stage
+        run: |
+          args=(--channel "$CHANNEL" --stage-only)
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          node scripts/package-app.mjs "${args[@]}"
+
+      - name: Smoke test the sidecar
+        run: |
+          EXE=""
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=".exe"; fi
+          node scripts/smoke-sea.mjs "dist-app/sea/localchat-server$EXE" dist/web
+
+      - name: Show the tray app's shared libraries
+        if: runner.os == 'Linux'
+        run: ldd "dist-app/stage/$CHANNEL/LocalChat"
+
+      # Windows and Linux are unsigned: pack here.
+      - name: Setup .NET
+        if: runner.os != 'macOS'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      # Must equal the velopack crate pin in desktop/Cargo.toml.
+      - name: Install vpk
+        if: runner.os != 'macOS'
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Package
+        if: runner.os != 'macOS'
+        run: |
+          args=(--channel "$CHANNEL" --pack-only)
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          node scripts/package-app.mjs "${args[@]}"
+
+      - name: Upload packages
+        if: runner.os != 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.channel }}
+          path: |
+            dist-app/releases/${{ matrix.channel }}/*
+            !dist-app/releases/${{ matrix.channel }}/assets.*.json
+          if-no-files-found: error
+
+      # A tarball keeps the executable bits, which artifacts drop.
+      - name: Archive the macOS app
+        if: runner.os == 'macOS'
+        run: tar -czf "stage-$CHANNEL.tgz" -C dist-app/stage "$CHANNEL"
+
+      - name: Upload the macOS app
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-${{ matrix.channel }}
+          path: stage-${{ matrix.channel }}.tgz
+          if-no-files-found: error
+
+  sign-macos:
+    name: sign ${{ matrix.channel }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    environment: release-signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, channel: osx-arm64 }
+          - { runner: macos-15-intel, channel: osx-x64 }
+    env:
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # package-app.mjs imports only node: builtins, so there is no dependency install here.
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      # Must equal the velopack crate pin in desktop/Cargo.toml.
+      - name: Install vpk
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # The artifact comes from the job that runs dependency code: keep it out of the checkout (it
+      # must not replace package-app.mjs or the entitlements) and accept only the expected .app.
+      - name: Download the macOS app
+        uses: actions/download-artifact@v4
+        with:
+          name: stage-${{ matrix.channel }}
+          path: ${{ runner.temp }}/stage-in
+
+      - name: Check and unpack the macOS app
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/stage-in"
+          TGZ="$IN/stage-$CHANNEL.tgz"
+          if [ "$(find "$IN" -mindepth 1 | wc -l | tr -d ' ')" != "1" ] || [ ! -f "$TGZ" ] || [ -L "$TGZ" ]; then
+            echo "::error::The stage artifact must hold exactly stage-$CHANNEL.tgz"
+            ls -laR "$IN"
+            exit 1
+          fi
+          # Listed into a variable first: a pipe into `grep -q` lets tar die of SIGPIPE, which
+          # pipefail would turn into a pass.
+          LIST="$(/usr/bin/tar -tzf "$TGZ")"
+          if grep -vqE "^$CHANNEL/(LocalChat\.app(/.*)?)?$" <<<"$LIST" || grep -qE '(^|/)\.\.(/|$)' <<<"$LIST"; then
+            echo "::error::stage-$CHANNEL.tgz holds files outside $CHANNEL/LocalChat.app"
+            exit 1
+          fi
+          mkdir -p dist-app/stage
+          /usr/bin/tar -xzf "$TGZ" -C dist-app/stage
+          if [ -n "$(find dist-app/stage -type l)" ]; then
+            echo "::error::The macOS app must not contain symlinks"
+            find dist-app/stage -type l
+            exit 1
+          fi
+
+      # Required for a release; a dry run without the secrets packs unsigned.
+      - name: Check signing secrets
+        id: signing
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=0
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            if [ -z "${!name:-}" ]; then
+              echo "missing: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RELEASE" = "true" ]; then
+            echo "::error::A release needs every macOS signing secret (see CONTRIBUTING.md, Releasing)."
+            exit 1
+          else
+            echo "::warning::Signing secrets missing: this dry run packs an unsigned app."
+          fi
+
+      - name: Import Developer ID certificate and notary key
+        if: steps.signing.outputs.sign == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          CERT="$RUNNER_TEMP/certificate.p12"
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          trap 'rm -f "$CERT" "$KEY"' EXIT
+          echo "$APPLE_CERTIFICATE" | /usr/bin/base64 --decode > "$CERT"
+
+          /usr/bin/security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          /usr/bin/security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          /usr/bin/security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          /usr/bin/security import "$CERT" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          /usr/bin/security list-keychain -d user -s "$KEYCHAIN" login.keychain
+
+          # Read from the imported certificate, so it never drifts from the one in use.
+          IDENTITY="$(/usr/bin/security find-identity -v -p codesigning "$KEYCHAIN" | /usr/bin/awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::No 'Developer ID Application' identity in APPLE_CERTIFICATE."
+            exit 1
+          fi
+          echo "Signing as: $IDENTITY"
+
+          # The notary profile keeps the key in the keychain; the file goes with the trap.
+          echo "$APPLE_API_KEY_P8" | /usr/bin/base64 --decode > "$KEY"
+          chmod 600 "$KEY"
+          /usr/bin/xcrun notarytool store-credentials localchat-notary \
+            --key "$KEY" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --keychain "$KEYCHAIN"
+
+          # vpk reads every option from VPK_<OPTION> (scripts/package-app.mjs passes the entitlements).
+          {
+            echo "VPK_SIGN_APP_IDENTITY=$IDENTITY"
+            echo "VPK_NOTARY_PROFILE=localchat-notary"
+            echo "VPK_KEYCHAIN=$KEYCHAIN"
+          } >> "$GITHUB_ENV"
+
+      - name: Package
+        run: |
+          args=(--channel "$CHANNEL" --pack-only)
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          node scripts/package-app.mjs "${args[@]}"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.channel }}
+          path: |
+            dist-app/releases/${{ matrix.channel }}/*
+            !dist-app/releases/${{ matrix.channel }}/assets.*.json
+          if-no-files-found: error
+
+      - name: Remove signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/build.keychain" ]; then /usr/bin/security delete-keychain "$RUNNER_TEMP/build.keychain" || true; fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"

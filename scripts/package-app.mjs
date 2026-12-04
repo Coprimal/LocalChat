@@ -2,12 +2,16 @@
 
 // Builds the desktop app and packs it with Velopack (`vpk`):
 //   node scripts/package-app.mjs [--channel osx-arm64|osx-x64|win-x64|linux-x64|linux-arm64] [--version X.Y.Z]
+//                                [--stage-only | --pack-only]
+// --stage-only builds and lays out dist-app/stage/<channel>; --pack-only runs only vpk on that stage
+// (no pnpm, no cargo). CI signs macOS in a separate job that runs --pack-only on a fresh runner, so
+// no dependency code ever runs where the signing keys are.
 // Output: dist-app/releases/<channel>/ (installer or portable zip, full .nupkg, releases.<channel>.json).
 // Runs under Node 24 (the sidecar is built by this Node). Local builds are unsigned; CI signs through
 // vpk's VPK_* environment variables. Never builds a DMG.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -20,9 +24,15 @@ const { values } = parseArgs({
   options: {
     channel: { type: "string", default: hostChannel },
     version: { type: "string", default: JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version },
+    "stage-only": { type: "boolean", default: false },
+    "pack-only": { type: "boolean", default: false },
   },
 });
-const { channel, version } = values;
+const { channel, version, "stage-only": stageOnly, "pack-only": packOnly } = values;
+if (stageOnly && packOnly) {
+  console.error("package-app: --stage-only and --pack-only exclude each other");
+  process.exit(1);
+}
 if (!["osx-arm64", "osx-x64", "win-x64", "linux-x64", "linux-arm64"].includes(channel)) {
   console.error(`package-app: unknown channel ${channel}`);
   process.exit(1);
@@ -42,42 +52,55 @@ const os = channel.split("-")[0];
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { cwd: root, stdio: "inherit", shell: win && cmd !== process.execPath, ...opts });
 
-run("pnpm", ["build"]);
-run(process.execPath, [join(root, "scripts", "build-sea.mjs")]);
-run("cargo", ["build", "--release", "--manifest-path", "desktop/Cargo.toml"]);
-// The target dir comes from Cargo's config (the external SSD locally, desktop/target in CI).
-const targetDir = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", "desktop/Cargo.toml"], {
-    cwd: root,
-    encoding: "utf8",
-  }),
-).target_directory;
-
 const exe = win ? ".exe" : "";
-const tray = join(targetDir, "release", `LocalChat${exe}`);
-const sidecar = join(root, "dist-app", "sea", `localchat-server${exe}`);
-const web = join(root, "dist", "web");
 const icons = join(root, "desktop", "icons");
-
 const stage = join(root, "dist-app", "stage", channel);
-rmSync(stage, { recursive: true, force: true });
-let packDir = stage;
-if (os === "osx") {
-  packDir = join(stage, "LocalChat.app");
-  const contents = join(packDir, "Contents");
-  mkdirSync(join(contents, "MacOS"), { recursive: true });
-  mkdirSync(join(contents, "Resources"), { recursive: true });
-  const plist = readFileSync(join(root, "desktop", "macos", "Info.plist"), "utf8");
-  writeFileSync(join(contents, "Info.plist"), plist.replaceAll("__VERSION__", version));
-  cpSync(tray, join(contents, "MacOS", "LocalChat"));
-  cpSync(sidecar, join(contents, "MacOS", "localchat-server"));
-  cpSync(web, join(contents, "Resources", "web"), { recursive: true });
-  cpSync(join(icons, "LocalChat.icns"), join(contents, "Resources", "LocalChat.icns"));
+const packDir = os === "osx" ? join(stage, "LocalChat.app") : stage;
+
+if (packOnly) {
+  if (!existsSync(packDir)) {
+    console.error(`package-app: --pack-only needs ${packDir} (run --stage-only first)`);
+    process.exit(1);
+  }
 } else {
-  mkdirSync(stage, { recursive: true });
-  cpSync(tray, join(stage, `LocalChat${exe}`));
-  cpSync(sidecar, join(stage, `localchat-server${exe}`));
-  cpSync(web, join(stage, "web"), { recursive: true });
+  build();
+  if (stageOnly) process.exit(0);
+}
+
+function build() {
+  // Only the web app: the sidecar bundles the server itself, and `pnpm build`'s esbuild banner
+  // quoting breaks under cmd.exe on Windows.
+  run("pnpm", ["exec", "vite", "build"]);
+  run(process.execPath, [join(root, "scripts", "build-sea.mjs")]);
+  run("cargo", ["build", "--release", "--manifest-path", "desktop/Cargo.toml"]);
+  // The target dir comes from Cargo's config (the external SSD locally, desktop/target in CI).
+  const targetDir = JSON.parse(
+    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", "desktop/Cargo.toml"], {
+      cwd: root,
+      encoding: "utf8",
+    }),
+  ).target_directory;
+  const tray = join(targetDir, "release", `LocalChat${exe}`);
+  const sidecar = join(root, "dist-app", "sea", `localchat-server${exe}`);
+  const web = join(root, "dist", "web");
+
+  rmSync(stage, { recursive: true, force: true });
+  if (os === "osx") {
+    const contents = join(packDir, "Contents");
+    mkdirSync(join(contents, "MacOS"), { recursive: true });
+    mkdirSync(join(contents, "Resources"), { recursive: true });
+    const plist = readFileSync(join(root, "desktop", "macos", "Info.plist"), "utf8");
+    writeFileSync(join(contents, "Info.plist"), plist.replaceAll("__VERSION__", version));
+    cpSync(tray, join(contents, "MacOS", "LocalChat"));
+    cpSync(sidecar, join(contents, "MacOS", "localchat-server"));
+    cpSync(web, join(contents, "Resources", "web"), { recursive: true });
+    cpSync(join(icons, "LocalChat.icns"), join(contents, "Resources", "LocalChat.icns"));
+  } else {
+    mkdirSync(stage, { recursive: true });
+    cpSync(tray, join(stage, `LocalChat${exe}`));
+    cpSync(sidecar, join(stage, `localchat-server${exe}`));
+    cpSync(web, join(stage, "web"), { recursive: true });
+  }
 }
 
 const outputDir = join(root, "dist-app", "releases", channel);
