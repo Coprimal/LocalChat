@@ -122,8 +122,10 @@ Released LocalChat v{version}
   Not released  → {uncommitted files left untouched, or "none"}
 
 Check: https://github.com/Coprimal/LocalChat/actions
-Then:  npm view @coprimal/localchat version   ·   npx @coprimal/localchat@latest --help
+Then:  npm view @coprimal/localchat version --prefer-online   ·   npx -y --prefer-online @coprimal/localchat@latest --help
 ```
+
+`--prefer-online` matters right after a release: npm learns the new `latest` from the registry but reads the full package metadata from its local cache (`~/.npm/_cacache`), which still lists only the previous versions, and fails with `ETARGET` "No matching version found". Once the cache is refreshed the plain command works again.
 
 **NO CONFIRMATIONS:** do not ask about the bump level, the commit, the push or the tag. Decide and run. The one stop is Step B2 (first publish is manual).
 
