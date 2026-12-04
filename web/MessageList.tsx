@@ -454,6 +454,8 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
   const mine = m.userId === me.id;
   const author = users.get(m.userId);
   const name = author?.displayName ?? 'Unknown';
+  // Code blocks scroll sideways; the toolbar's Wrap lines wraps them in this message only.
+  const [wrap, setWrap] = useState(false);
 
   const html = useMemo(() => {
     if (deleted) return '';
@@ -472,6 +474,7 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
     (active || picker) && 'msg-active',
     flash && 'msg-flash',
     enter && 'msg-enter',
+    wrap && 'msg-wrap',
   ]
     .filter(Boolean)
     .join(' ');
@@ -622,6 +625,11 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
           <ToolButton label="Copy" onClick={() => actions.copy(m)}>
             <path d="M7 7V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v7a1.5 1.5 0 0 1-1.5 1.5H13M4.5 7h7A1.5 1.5 0 0 1 13 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7Z" />
           </ToolButton>
+          {html.includes('<pre') && (
+            <ToolButton label={wrap ? 'Unwrap lines' : 'Wrap lines'} onClick={() => setWrap((w) => !w)} pressed={wrap}>
+              <path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-3M13 14l-2 2 2 2M3 15h5" />
+            </ToolButton>
+          )}
           <ToolButton label={m.pinnedAt == null ? 'Pin' : 'Unpin'} onClick={() => actions.pin(m)} pressed={m.pinnedAt != null}>
             <path d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17" />
           </ToolButton>
