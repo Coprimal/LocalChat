@@ -99,6 +99,10 @@ In `pnpm dev`, everyone opens Vite's port 5173 (Vite passes the API and sockets 
 
 The terminal prints these addresses. Dev data lives in `.localchat-dev/`, apart from `~/.localchat`. Release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### Cargo build cache
+
+The desktop tray app in `desktop/` (Rust) builds into `/Volumes/Thi2TB/cargo-target/LocalChat` through a gitignored `.cargo/config.toml` (copy `.cargo/config.toml.example`). Setup, the unplug behaviour and troubleshooting are in [CONTRIBUTING.md](CONTRIBUTING.md#cargo-build-cache).
+
 ## License
 
 MIT © [Coprimal](https://coprimal.dev)

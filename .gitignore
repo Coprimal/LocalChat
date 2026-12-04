@@ -7,3 +7,5 @@ dist/
 .localchat-dev/
 /.hallmark/
 dist-app/
+.cargo/config.toml
+desktop/target/

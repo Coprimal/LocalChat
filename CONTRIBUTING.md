@@ -18,6 +18,32 @@ Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and anno
 
 `pnpm check:package` checks what `npm publish` would upload (run `pnpm build` first).
 
+## Cargo build cache
+
+The desktop tray app (`desktop/`, Rust) builds on an external SSD to free space on the internal disk. A repo-root `.cargo/config.toml` (gitignored, one per machine) sends every Cargo build there: `cargo build`, `cargo test`, `cargo clippy`, rust-analyzer and the release build:
+
+```sh
+cp .cargo/config.toml.example .cargo/config.toml   # set the volume path if it differs
+mkdir -p /Volumes/Thi2TB/cargo-target/LocalChat
+```
+
+Cargo reads config files from the current directory upward, so this `target-dir` applies whether you run from the repo root (`--manifest-path desktop/Cargo.toml`) or from `desktop/`. Check it:
+
+```sh
+cargo metadata --no-deps --format-version 1 --manifest-path desktop/Cargo.toml | jq -r .target_directory
+```
+
+An environment `CARGO_TARGET_DIR` still overrides it. Without the config file (CI, other machines), Cargo builds into `desktop/target/`, which is gitignored.
+
+Unplug and replug: macOS mounts the volume at `/Volumes/Thi2TB` again. The path and Cargo's fingerprints stay valid, so the next build reuses the cache. While the SSD is out, builds fail: `/Volumes` is root-owned, so Cargo cannot create the path. Nothing falls back to the internal disk. Plug the SSD in and rerun.
+
+- **The SSD mounts as `Thi2TB 1`:** another volume with the same name is mounted. Eject that one (`diskutil list`, `diskutil unmount`), then remount the SSD so it gets `/Volumes/Thi2TB` back.
+- **The volume was renamed:** update `target-dir` in `.cargo/config.toml`.
+- **Free space:** run `cargo sweep` in `desktop/`. It follows the same config. You can also delete `/Volumes/Thi2TB/cargo-target/LocalChat`. `cargo clean` only clears this repo's SSD directory.
+- **Spotlight** indexes the SSD. If the SSD holds only caches, `sudo mdutil -i off /Volumes/Thi2TB` stops that (optional).
+
+`node_modules` stays on the internal disk. pnpm hardlinks it from its store, so a copy on another volume would take more space, not less.
+
 ## Releasing
 
 Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`: it publishes to npm with OIDC trusted publishing (no npm token stored anywhere) and `--provenance`, then creates the GitHub Release from `CHANGELOG.md`. npm only lets you add a trusted publisher to a package that already exists, so the first version goes out by hand.
