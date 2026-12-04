@@ -61,7 +61,9 @@ Names that must never change, or installed apps stop finding updates: packId `Lo
 - **`--stage-only`:** runs `vite build` (the web UI), `build-sea.mjs` (the sidecar) and `cargo build --release` (the tray). Then it lays them out in `dist-app/stage/<channel>/` (`LocalChat.app` on macOS) and stops.
 - **`--pack-only`:** runs only `vpk pack` on an existing stage. It needs neither pnpm nor cargo.
 
-The output goes to `dist-app/releases/<channel>/`. `--version X.Y.Z` (or `X.Y.Z-pre`) overrides the `package.json` version, for update tests. Local builds are unsigned.
+The output goes to `dist-app/releases/<channel>/`. `--version X.Y.Z` (or `X.Y.Z-pre`) overrides the `package.json` version, for update tests. Local builds are unsigned, unless you pass `--sign`.
+
+`--sign` (macOS only) signs and notarizes on this Mac, the way the other Coprimal apps ship. It takes the "Developer ID Application" identity from the login keychain and notarizes with the notarytool profile `apple-notary`, or the profile named in `LOCALCHAT_NOTARY_PROFILE`. Use it to get a signed macOS build in a few minutes for VM tests, instead of waiting for CI. Releases still come from CI, which builds all five channels from one tag.
 
 ## Release pipeline (GitHub Actions)
 
@@ -83,7 +85,9 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`:
 
 Why two macOS jobs: the build job runs third-party code (npm packages, their install scripts, Vite plugins, Rust build scripts and proc macros). If the keys were on that runner, a compromised dependency could copy them. The signing runner never runs that code, so a bad dependency can at worst taint one build, which shows up in review. It cannot steal the Developer ID for good.
 
-A signed dry run without a release: `gh workflow run desktop.yml --ref main -f version=1.1.0-rc.1`. The artifacts are attached to the run.
+A signed dry run without a release: `gh workflow run desktop.yml --ref main -f version=1.1.0-rc.1`. The artifacts are attached to the run. Add `-f channels=win-x64,linux-arm64` to build only some channels. A small `plan` job turns that into the build matrix, and `sign-macos` is skipped when no macOS channel is asked for. A release always builds all five.
+
+Speed: in dry runs the build job caches Cargo (per channel, keyed on the rustc version and `desktop/Cargo.lock`) and the pnpm store. A release uses no cache and builds from scratch, so nothing a dependency left in a cache can reach a published package. The JS typecheck and tests run on `linux-x64` only, since `publish.yml` runs them again before npm publish. Notarization takes a few minutes, at Apple, wherever it runs.
 
 ## macOS signing and notarization
 
@@ -138,7 +142,7 @@ An App Store Connect API key is what Apple recommends for CI. It can be revoked 
 | --- | --- | --- |
 | Holds | Apple ID + app-specific password | App Store Connect API key (`.p8` + Key ID + Issuer ID) |
 | Lives in | This Mac's login keychain, permanently | A throwaway keychain on a GitHub runner, for one job |
-| Used by | Local `build-and-notarize.sh` / `ship.sh` | `vpk pack` in `sign-macos` |
+| Used by | Local `build-and-notarize.sh` / `ship.sh`, and LocalChat's `package-app.mjs --sign` | `vpk pack` in `sign-macos` |
 | Revoke | App-specific passwords at account.apple.com | Revoke the key in App Store Connect › Team Keys |
 
 ## Rotating or revoking

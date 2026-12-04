@@ -24,6 +24,10 @@ on:
         description: "Package version (X.Y.Z or X.Y.Z-pre); empty = package.json"
         type: string
         required: false
+      channels:
+        description: "Channels to build, comma-separated (osx-arm64,osx-x64,win-x64,linux-x64,linux-arm64); empty = all"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -37,19 +41,48 @@ env:
   VERSION: ${{ inputs.version }}
 
 jobs:
+  # Which channels this run builds: all for a release (workflow_call has no `channels`), or the
+  # dispatch's `channels` for a dry run.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.matrix.outputs.build }}
+      sign: ${{ steps.matrix.outputs.sign }}
+    steps:
+      - name: Pick channels
+        id: matrix
+        env:
+          CHANNELS: ${{ inputs.channels }}
+        run: |
+          set -euo pipefail
+          ALL='[{"runner":"macos-15","channel":"osx-arm64"},{"runner":"macos-15-intel","channel":"osx-x64"},{"runner":"windows-latest","channel":"win-x64"},{"runner":"ubuntu-22.04","channel":"linux-x64"},{"runner":"ubuntu-22.04-arm","channel":"linux-arm64"}]'
+          WANT="$(tr -d ' ' <<<"${CHANNELS:-}")"
+          if [ -z "$WANT" ] || [ "$RELEASE" = "true" ]; then
+            BUILD="$ALL"
+          else
+            for ch in ${WANT//,/ }; do
+              jq -e --arg ch "$ch" 'any(.[]; .channel == $ch)' <<<"$ALL" > /dev/null || { echo "::error::Unknown channel $ch"; exit 1; }
+            done
+            BUILD="$(jq -c --arg want "$WANT" '($want | split(",")) as $w | map(select(.channel as $c | $w | index($c)))' <<<"$ALL")"
+          fi
+          if [ "$BUILD" = "[]" ]; then
+            echo "::error::No channel to build"
+            exit 1
+          fi
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "sign=$(jq -c 'map(select(.channel | startswith("osx-")))' <<<"$BUILD")" >> "$GITHUB_OUTPUT"
+          echo "Building: $(jq -r 'map(.channel) | join(", ")' <<<"$BUILD")"
+
   build:
     name: build ${{ matrix.channel }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: macos-15, channel: osx-arm64 }
-          - { runner: macos-15-intel, channel: osx-x64 }
-          - { runner: windows-latest, channel: win-x64 }
-          - { runner: ubuntu-22.04, channel: linux-x64 }
-          - { runner: ubuntu-22.04-arm, channel: linux-arm64 }
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
     env:
       CHANNEL: ${{ matrix.channel }}
     steps:
@@ -67,9 +100,31 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
+          # Dry runs only: a release builds from scratch, so nothing a dependency left in a cache
+          # during an earlier run can end up in a published (and signed) package.
+          cache: ${{ env.RELEASE != 'true' && 'pnpm' || '' }}
+          # setup-node v5 turns the pnpm cache on by itself (package.json has packageManager).
+          package-manager-cache: ${{ env.RELEASE != 'true' }}
 
       - name: Setup Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      # Dry runs only (see above); sign-macos never uses it. Keyed on rustc too: a new stable
+      # rebuilds everything anyway.
+      - name: Cache Cargo
+        if: env.RELEASE != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/target
+          key: cargo-${{ matrix.channel }}-${{ steps.rust.outputs.version }}-${{ hashFiles('desktop/Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.channel }}-${{ steps.rust.outputs.version }}-
 
       - name: Install Linux libraries
         if: runner.os == 'Linux'
@@ -78,7 +133,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Once is enough: the same suite also runs in publish.yml before npm publish.
       - name: Typecheck and test
+        if: matrix.channel == 'linux-x64'
         run: pnpm typecheck && pnpm test
 
       - name: Test the tray app
@@ -157,16 +214,15 @@ jobs:
 
   sign-macos:
     name: sign ${{ matrix.channel }}
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.sign != '[]'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     environment: release-signing
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: macos-15, channel: osx-arm64 }
-          - { runner: macos-15-intel, channel: osx-x64 }
+        include: ${{ fromJSON(needs.plan.outputs.sign) }}
     env:
       CHANNEL: ${{ matrix.channel }}
     steps:
@@ -175,11 +231,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # package-app.mjs imports only node: builtins, so there is no dependency install here.
+      # package-app.mjs imports only node: builtins, so there is no dependency install here, and no
+      # pnpm cache (setup-node v5 would turn it on by itself and fail without pnpm).
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5

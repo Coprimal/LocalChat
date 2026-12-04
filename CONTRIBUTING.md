@@ -60,10 +60,11 @@ pnpm build && pnpm build:sea      # dist-app/sea/localchat-server, prints its ve
 pnpm smoke:sea dist-app/sea/localchat-server dist/web   # starts it in app mode, loads / and /admin, stops it
 pnpm package:app                  # dist-app/releases/<channel>/ for this machine
 pnpm package:app --version 1.0.90 # same, with another version (update tests)
+pnpm package:app --sign           # macOS: signed and notarized here (keychain identity, apple-notary profile)
 cargo test --manifest-path desktop/Cargo.toml
 ```
 
-`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned; CI signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored and never part of the npm package.
+`pnpm package:app` builds the web UI, the sidecar and the tray (release), stages them (`dist-app/stage/<channel>/`, a `LocalChat.app` on macOS) and runs `vpk pack`. The output in `dist-app/releases/<channel>/` is the installer (Windows `Setup.exe`), the portable zip (macOS) or AppImage (Linux), the `-full.nupkg` and `releases.<channel>.json`. macOS gets no `.pkg` and no DMG. Local builds are unsigned unless you pass `--sign` (macOS); CI signs and notarizes through `vpk`'s `VPK_*` environment variables. `dist-app/` is gitignored and never part of the npm package.
 
 Run the tray from source against a built sidecar (it logs to `~/Library/Application Support/LocalChat/localchat-app.log` on macOS, the local data folder on other systems):
 
