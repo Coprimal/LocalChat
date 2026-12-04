@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bump-info.sh — Print the release context of LocalChat for /cf-ship.
 # Usage: bash bump-info.sh [patch|minor|major]
-# One package (package.json), tags v<version> on origin, npm publish by .github/workflows/publish.yml.
+# One version (package.json), tags v<version> on origin; the tag's .github/workflows/publish.yml builds the desktop app and the GitHub Release.
 
 set -euo pipefail
 
@@ -18,7 +18,6 @@ git "${GIT_AUTH[@]}" fetch --tags --quiet origin
 NAME=$(node -p "require('./package.json').name")
 FILE_VER=$(node -p "require('./package.json').version")
 TAG=$(git "${GIT_AUTH[@]}" ls-remote --tags origin 'refs/tags/v*' | sed 's|.*refs/tags/||' | grep -v '\^{}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
-NPM_VER=$(npm view "$NAME" version 2>/dev/null || true)
 
 if [ -z "$TAG" ]; then
   STATE="first-release"
@@ -35,12 +34,7 @@ echo "=== LocalChat release info ==="
 echo "Package:        $NAME"
 echo "File version:   $FILE_VER   (package.json)"
 echo "Latest tag:     ${TAG:-(none)}"
-echo "On npm:         ${NPM_VER:-(not published)}"
 echo "State:          $STATE   (bump = raise the version; already-bumped / first-release = changelog + tag only)"
-if [ "$STATE" = "first-release" ] && [ -z "$NPM_VER" ]; then
-  echo "First publish:  MANUAL. The package is not on npm yet, so trusted publishing (OIDC) cannot work."
-  echo "                Stop before tagging and give the user the manual steps (CONTRIBUTING.md, Releasing 1-3)."
-fi
 echo ""
 echo "Commits to release:"
 if [ -n "$RANGE" ]; then

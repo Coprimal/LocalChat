@@ -133,7 +133,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Once is enough: the same suite also runs in publish.yml before npm publish.
+      # Once is enough: the same suite also runs in publish.yml before a release.
       - name: Typecheck and test
         if: matrix.channel == 'linux-x64'
         run: pnpm typecheck && pnpm test

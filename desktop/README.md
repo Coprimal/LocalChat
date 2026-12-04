@@ -70,7 +70,7 @@ The output goes to `dist-app/releases/<channel>/`. `--version X.Y.Z` (or `X.Y.Z-
 
 Pushing a tag `vX.Y.Z` runs `.github/workflows/publish.yml`:
 
-1. **`publish`** publishes the npm package (OIDC trusted publishing, `--provenance`).
+1. **`verify`** runs the typecheck and tests and checks that the tag is `v` + the `package.json` version. Nothing goes to npm.
 2. **`desktop`** calls `.github/workflows/desktop.yml` with `release: true`. It has two jobs:
    - **`build`**, one native runner per channel (`macos-15`, `macos-15-intel`, `windows-latest`, `ubuntu-22.04`, `ubuntu-22.04-arm`).
      - It runs `pnpm install`, the tests and `cargo test`, then checks that the tag equals `v` + the `package.json` version.
@@ -88,7 +88,7 @@ Why two macOS jobs: the build job runs third-party code (npm packages, their ins
 
 A signed dry run without a release: `gh workflow run desktop.yml --ref main -f version=1.1.0-rc.1`. The artifacts are attached to the run. Add `-f channels=win-x64,linux-arm64` to build only some channels. A small `plan` job turns that into the build matrix, and `sign-macos` is skipped when no macOS channel is asked for. A release always builds all five.
 
-Speed: in dry runs the build job caches Cargo (per channel, keyed on the rustc version and `desktop/Cargo.lock`) and the pnpm store. A release uses no cache and builds from scratch, so nothing a dependency left in a cache can reach a published package. The JS typecheck and tests run on `linux-x64` only, since `publish.yml` runs them again before npm publish. Notarization takes a few minutes, at Apple, wherever it runs.
+Speed: in dry runs the build job caches Cargo (per channel, keyed on the rustc version and `desktop/Cargo.lock`) and the pnpm store. A release uses no cache and builds from scratch, so nothing a dependency left in a cache can reach a published package. The JS typecheck and tests run on `linux-x64` only, since `publish.yml` runs them again before a release. Notarization takes a few minutes, at Apple, wherever it runs.
 
 ## macOS signing and notarization
 
@@ -163,5 +163,5 @@ An App Store Connect API key is what Apple recommends for CI. It can be revoked 
 - **`sign-macos` does not start ("not allowed to deploy to release-signing"):** the run is not on `main` or a `v*` tag.
 - **"No 'Developer ID Application' identity":** the `.p12` holds another certificate type, such as Apple Development.
 - **Notarization fails:** the vpk log prints the notarytool submission id. On a Mac, `xcrun notarytool log <id> --keychain-profile apple-notary` shows Apple's reasons. Submissions belong to the team, so a profile of the same team should be able to read them; otherwise store a profile from the API key.
-- **A tag published npm but no GitHub Release:** a desktop job failed after npm was out. Fix the cause, then re-run the failed jobs of that workflow run. Do not push the tag again.
+- **A tag but no GitHub Release:** a desktop job failed. Fix the cause, then re-run the failed jobs of that workflow run. Do not push the tag again.
 - **An installed app does not update:** read `localchat-app.log` for `[update]` lines. Check that the release is not a prerelease and that it carries `releases.<channel>.json`. Remember the app never installs by itself while a chat tab is open or the server is stopped.
