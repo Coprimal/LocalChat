@@ -2502,7 +2502,7 @@ a.menu-item {
 }
 
 /* Hover toolbar (desktop): small round buttons right beside the bubble as in Messenger, on the right
-   of others' messages and on the left of mine, React nearest the bubble. It slides out from the bubble
+   of others' messages and on the left of mine, the first quick action (Settings) nearest the bubble. It slides out from the bubble
    as it fades in, and leaves faster than it came. Long-press toolbar (touch): a card above the message. */
 
 .msg-actions {

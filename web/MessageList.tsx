@@ -15,6 +15,7 @@ import { Modal } from './Dialogs.tsx';
 import { plainText, renderMarkdown } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
 import { previewKind } from './preview.ts';
+import { useQuickActions, type QuickAction } from './settings.ts';
 import { DocPreview } from './DocPreview.tsx';
 import { Avatar } from './Sidebar.tsx';
 
@@ -99,8 +100,9 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   const [flashId, setFlashId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [pickerId, setPickerId] = useState<number | null>(null);
-  // The "..." menu of one message (copy, wrap, pin, edit, delete).
+  // The "..." menu of one message: the actions not in its toolbar, then pin, edit, delete.
   const [menuId, setMenuId] = useState<number | null>(null);
+  const quick = useQuickActions();
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
   const [viewing, setViewing] = useState<AttachmentInfo | null>(null);
@@ -340,6 +342,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
         menu={menuId === m.id}
         flash={flashId === m.id}
         enter={liveAfter.current != null && m.id > liveAfter.current}
+        quick={quick}
         actions={actions}
       />,
     );
@@ -465,13 +468,15 @@ type RowProps = {
   flash: boolean;
   /** Arrived while the list was open (styles.css: .msg-enter). */
   enter: boolean;
+  /** The actions shown in the toolbar (Settings); the others are in its "..." menu. */
+  quick: QuickAction[];
   actions: RowActions;
 };
 
 const nameOf = (users: Map<number, PublicUser>, id: number | null) =>
   (id != null && users.get(id)?.displayName) || 'Unknown';
 
-function Row({ m, first, last, me, users, handles, original, active, picker, menu, flash, enter, actions }: RowProps) {
+function Row({ m, first, last, me, users, handles, original, active, picker, menu, flash, enter, quick, actions }: RowProps) {
   const deleted = m.deletedAt != null;
   const mine = m.userId === me.id;
   const author = users.get(m.userId);
@@ -505,6 +510,44 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
   const reply = m.reply;
   const replyDeleted = original ? original.deletedAt != null : reply?.deletedAt != null;
   const replyText = original ? original.body : (reply?.body ?? '');
+
+  // The actions Settings can put in the toolbar, in toolbar order (the first nearest the bubble); the others are in "...".
+  const tools: { id: QuickAction; label: string; onClick: () => void; pressed?: boolean; icon: ReactNode }[] = [
+    {
+      id: 'react',
+      label: 'React',
+      onClick: () => actions.togglePicker(m),
+      pressed: picker,
+      icon: <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />,
+    },
+    {
+      id: 'reply',
+      label: 'Reply',
+      onClick: () => actions.reply(m),
+      icon: <path d="M8.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5M16.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5" />,
+    },
+    {
+      id: 'copy',
+      label: 'Copy',
+      onClick: () => actions.copy(m),
+      icon: (
+        <path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7ZM13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" />
+      ),
+    },
+  ];
+  // Wrap lines only acts on code blocks.
+  if (html.includes('<pre')) {
+    tools.push({
+      id: 'wrap',
+      label: wrap ? 'Unwrap lines' : 'Wrap lines',
+      onClick: () => {
+        setWrap((w) => !w);
+        if (menu) actions.toggleMenu(m);
+      },
+      pressed: wrap,
+      icon: <path d="M3 5h14M3 10h11.5a2.75 2.75 0 0 1 0 5.5H10M12 13.5l-2 2 2 2M3 15.5h3.5" />,
+    });
+  }
 
   return (
     <div className={className} data-mid={m.id}>
@@ -623,37 +666,29 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
             )}
           </div>
 
-          {/* Beside the bubble as in Messenger: React and Reply, the rest in "...". */}
+          {/* Beside the bubble as in Messenger: the quick actions picked in Settings, the rest in "...". */}
           {!deleted && (
             <div className="msg-actions" role="toolbar" aria-label="Message actions">
-              <ToolButton label="React" onClick={() => actions.togglePicker(m)} pressed={picker}>
-                <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
-              </ToolButton>
-              <ToolButton label="Reply" onClick={() => actions.reply(m)}>
-                <path d="M8.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5M16.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5" />
-              </ToolButton>
+              {tools
+                .filter((t) => quick.includes(t.id))
+                .map((t) => (
+                  <ToolButton key={t.id} label={t.label} onClick={t.onClick} pressed={t.pressed}>
+                    {t.icon}
+                  </ToolButton>
+                ))}
               <span className="msg-more">
                 <ToolButton label="More" onClick={() => actions.toggleMenu(m)} pressed={menu}>
                   <path d="M4.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M13.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
                 </ToolButton>
                 {menu && (
                   <div className="popover msg-menu" ref={flipIfClipped} role="menu" aria-label="More actions">
-                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.copy(m)}>
-                      Copy
-                    </button>
-                    {html.includes('<pre') && (
-                      <button
-                        className="menu-item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setWrap((w) => !w);
-                          actions.toggleMenu(m);
-                        }}
-                      >
-                        {wrap ? 'Unwrap lines' : 'Wrap lines'}
-                      </button>
-                    )}
+                    {tools
+                      .filter((t) => !quick.includes(t.id))
+                      .map((t) => (
+                        <button key={t.id} className="menu-item" type="button" role="menuitem" onClick={t.onClick}>
+                          {t.label}
+                        </button>
+                      ))}
                     <button className="menu-item" type="button" role="menuitem" onClick={() => actions.pin(m)}>
                       {m.pinnedAt == null ? 'Pin' : 'Unpin'}
                     </button>

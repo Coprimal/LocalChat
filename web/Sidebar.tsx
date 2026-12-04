@@ -20,6 +20,7 @@ import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
 import { canNotify, flagsPage } from './notify.ts';
+import { QUICK_ACTIONS, setQuickActions, useQuickActions } from './settings.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
@@ -394,9 +395,36 @@ function NotificationsGuide({ flags, onClose }: { flags: string; onClose: () => 
   );
 }
 
+/** Preferences of this browser: which message actions sit in the hover toolbar. Changes apply at once. */
+function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const quick = useQuickActions();
+  const toggle = (id: (typeof QUICK_ACTIONS)[number]['id']) =>
+    setQuickActions(quick.includes(id) ? quick.filter((q) => q !== id) : [...quick, id]);
+  return (
+    <Modal title="Settings" onClose={onClose}>
+      <p className="modal-text">Quick actions shown when you hover a message. The others stay in its "..." menu.</p>
+      <ul className="pick-list">
+        {QUICK_ACTIONS.map((a) => (
+          <li key={a.id}>
+            <label className="pick-row">
+              <input type="checkbox" checked={quick.includes(a.id)} onChange={() => toggle(a.id)} />
+              {a.label}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="modal-actions">
+        <button className="btn btn-primary" type="button" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /* Current user menu */
 
-type MenuDialog = 'name' | 'photo' | 'password' | 'logout' | 'notifications' | null;
+type MenuDialog = 'name' | 'photo' | 'password' | 'logout' | 'notifications' | 'settings' | null;
 
 function UserMenu({
   me,
@@ -521,6 +549,9 @@ function UserMenu({
               Open admin page
             </a>
           )}
+          <button className="menu-item" type="button" role="menuitem" onClick={() => pick('settings')}>
+            Settings
+          </button>
           <button
             className="menu-item danger"
             type="button"
@@ -540,6 +571,7 @@ function UserMenu({
       {dialog === 'photo' && <PhotoDialog me={me} onDone={done} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'password' && <PasswordDialog me={me} onDone={done} onRefresh={onMeChange} onClose={close} onSignedOut={onSignedOut} />}
       {dialog === 'notifications' && flagsPage && <NotificationsGuide flags={flagsPage} onClose={close} />}
+      {dialog === 'settings' && <SettingsDialog onClose={close} />}
       {dialog === 'logout' && (
         <Modal title="Log out?" onClose={close}>
           <p className="modal-text">
