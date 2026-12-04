@@ -29,6 +29,7 @@ The tray icon carries a dot in its lower right corner: green Running, yellow Sta
   - `update-attempted`: the last version the app tried to install by itself.
 - Local data folder: `localchat-app.log`, which holds the server's output and the tray's own `[app]` / `[update]` lines.
 - Chat data: `~/.localchat`, shared with the npm CLI. Run one or the other, never both at once.
+- Start at login: an SMAppService login item on macOS (System Settings › General › Login Items), the HKCU Run value `LocalChat` on Windows (the uninstaller removes it through Velopack's uninstall hook), `~/.config/autostart/LocalChat.desktop` on Linux (it points at the AppImage file; delete it with the AppImage).
 
 ## Updates
 

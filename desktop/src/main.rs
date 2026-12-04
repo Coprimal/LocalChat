@@ -26,9 +26,14 @@ pub enum AppEvent {
 fn main() {
     // Runs Velopack's install/update hooks (it may exit here). No apply at startup: it would run
     // before the single-instance check, beside a running first instance and its server.
-    velopack::VelopackApp::build()
-        .set_auto_apply_on_startup(false)
-        .run();
+    let app = velopack::VelopackApp::build().set_auto_apply_on_startup(false);
+    // Uninstall (Windows only) removes the HKCU Run value too, so login does not start a deleted exe.
+    #[cfg(windows)]
+    let app = app.on_before_uninstall_fast_callback(|_| {
+        let _ = autostart::set_enabled(false);
+    });
+    let mut app = app;
+    app.run();
 
     let dir = dirs::config_dir().unwrap_or_default().join("LocalChat");
     let _ = fs::create_dir_all(&dir);
