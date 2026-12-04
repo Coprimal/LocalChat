@@ -118,6 +118,10 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
   io.on('connection', (socket: Socket) => {
     const userId = socket.data.userId as number;
     socket.join([userRoom(userId), ...db.conversationIdsOf(userId).map(room)]);
+    // The desktop app updates only while nobody is connected. socket.io drops the socket from the map before
+    // 'disconnect' fires, so the count reaches 0.
+    events.emit('clients', io.sockets.sockets.size);
+    socket.on('disconnect', () => events.emit('clients', io.sockets.sockets.size));
 
     function on(event: string, handler: (args: Args, me: User) => unknown) {
       // The ack is the last argument (the first one when the client sends no payload).

@@ -1,5 +1,4 @@
 import type { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { readdir, stat, unlink } from 'node:fs/promises';
 import { isIP, type AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -9,6 +8,7 @@ import type { AppEvents } from './app.ts';
 import type { Db } from './db.ts';
 import { lanAddresses, urlSuffix } from './mdns.ts';
 import { checkTarget, listFolders, StorageError, suggestions } from './storage.ts';
+import { VERSION } from './version.ts';
 
 // The admin page (/admin) and its API (/api/admin/*): open only to browsers on the machine that runs the server,
 // with no sign-in. Writes are never GET, so the app's Origin check (CSRF) covers them.
@@ -53,15 +53,6 @@ export function fromThisMachine(req: FastifyRequest): boolean {
   const hops = forwardedHops(req);
   return !!hops && [req.socket.remoteAddress ?? '', ...hops].every(ownAddress);
 }
-
-const VERSION: string = (() => {
-  try {
-    // package.json is one level up from both server/admin.ts and the bundled dist/cli.js.
-    return JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')).version;
-  } catch {
-    return '';
-  }
-})();
 
 async function dirSize(dir: string): Promise<number> {
   const names = await readdir(dir).catch(() => [] as string[]);

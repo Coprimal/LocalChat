@@ -6,3 +6,4 @@ dist/
 *.tgz
 .localchat-dev/
 /.hallmark/
+dist-app/

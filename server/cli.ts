@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { VERSION } from './version.ts';
 
 // node:sqlite warns that it is experimental: hide that one warning. The app is imported
 // dynamically below, so this listener is in place before node:sqlite loads.
@@ -53,18 +54,21 @@ try {
 const { values: opts, positionals } = parsed;
 const baseDir = resolve(opts.data);
 
-if (opts.help) {
-  console.log(HELP);
-} else if (opts.version) {
-  // package.json is one level up from both server/cli.ts and dist/cli.js.
-  console.log(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')).version);
-} else if (positionals[0] === 'reset-user') {
-  await resetUser(positionals[1]);
-} else if (positionals.length) {
-  fail(`Unknown command: ${positionals[0]}`);
-} else {
-  await serve();
+// No top-level await: the desktop build bundles this file as CommonJS.
+async function main() {
+  if (opts.help) {
+    console.log(HELP);
+  } else if (opts.version) {
+    console.log(VERSION);
+  } else if (positionals[0] === 'reset-user') {
+    await resetUser(positionals[1]);
+  } else if (positionals.length) {
+    fail(`Unknown command: ${positionals[0]}`);
+  } else {
+    await serve();
+  }
 }
+void main();
 
 async function resetUser(handle: string | undefined) {
   if (!handle || positionals.length > 2) fail('Usage: localchat reset-user <handle> [--data <dir>]');
@@ -93,6 +97,10 @@ async function serve() {
   const maxUploadMB = Number(opts['max-upload']);
   if (!(maxUploadMB > 0)) fail(`Invalid --max-upload: ${opts['max-upload']}`);
   if (!/^[a-z0-9]([a-z0-9-]{0,50}[a-z0-9])?$/i.test(opts.name)) fail(`Invalid --name: ${opts.name}`);
+  // App mode (desktop tray app): JSON lines on stdout, and the end of stdin stops the server (Windows has no
+  // SIGTERM for a child process).
+  const appMode = process.env.LOCALCHAT_APP === '1';
+  const line = (o: object) => process.stdout.write(JSON.stringify(o) + '\n');
 
   const { buildApp } = await import('./app.ts');
   const { attachSocket } = await import('./socket.ts');
@@ -114,6 +122,8 @@ async function serve() {
   const build = (relocateError?: string) => {
     const built = buildApp({ dataDir, baseDir, maxUploadMB, relocate: onRelocate, relocateError });
     attachSocket(built.app, built.db, built.events);
+    // Here, so it survives a data-folder move (which builds the app again).
+    if (appMode) built.events.on('clients', (count) => line({ event: 'clients', count }));
     return built;
   };
   let { app, db } = build();
@@ -174,6 +184,20 @@ async function serve() {
   }
   console.log(`\nData: ${dataDir}`);
   if (ipUrls[0]) qrcode.generate(ipUrls[0], { small: true });
+  if (appMode) {
+    line({
+      event: 'ready',
+      port,
+      name: mdns.name,
+      urls: {
+        local: `http://localhost${suffix}`,
+        lan: `http://${mdns.name}.local${suffix}`,
+        ips: ipUrls,
+        admin: `http://localhost${suffix}/admin`,
+      },
+      version: VERSION,
+    });
+  }
 
   let stopping = false;
   async function shutdown() {
@@ -186,4 +210,10 @@ async function serve() {
   }
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  if (appMode) {
+    // A dead tray app breaks the stdout pipe: ignore EPIPE so a later line can't crash the shutdown below.
+    process.stdout.on('error', () => {});
+    process.stdin.on('end', shutdown);
+    process.stdin.resume();
+  }
 }

@@ -29,10 +29,13 @@ const BUILD_PAGE =
   '<!doctype html><meta charset="utf-8"><title>LocalChat</title>' +
   '<p>The web UI is not built. Run <code>pnpm build</code>, then restart the server.</p>';
 
-// Served from dist/web: next to the bundled dist/cli.js, or ../dist/web from server/app.ts.
-const WEB_DIR = [join(import.meta.dirname, 'web'), join(import.meta.dirname, '..', 'dist', 'web')].find((d) =>
-  existsSync(join(d, 'index.html')),
-);
+// Served from LOCALCHAT_WEB_DIR when set (desktop app), else dist/web: next to the bundled dist/cli.js,
+// or ../dist/web from server/app.ts.
+const WEB_DIR = [
+  process.env.LOCALCHAT_WEB_DIR,
+  join(import.meta.dirname, 'web'),
+  join(import.meta.dirname, '..', 'dist', 'web'),
+].find((d): d is string => !!d && existsSync(join(d, 'index.html')));
 
 /** The raw `lc_token` of a Cookie header (HTTP request or Socket.IO handshake). */
 export const tokenOf = (cookieHeader: string | undefined) =>
@@ -65,6 +68,7 @@ export function authUser(db: Db, cookieHeader: string | undefined): User | undef
  * (the socket layer disconnects the old sockets, so they stop receiving broadcasts).
  * From the admin page: kick: the user was signed out everywhere (reset, sign out); conv: a channel was created or
  * renamed; convRemoved: a conversation was deleted; message: a message was deleted.
+ * clients: the number of connected sockets changed (app mode reports it).
  */
 export type AppEvents = {
   user: [User];
@@ -74,6 +78,7 @@ export type AppEvents = {
   conv: [number];
   convRemoved: [number];
   message: [number];
+  clients: [number];
 };
 
 export const publicUser = (u: User) => ({
