@@ -6,6 +6,7 @@ mod supervisor;
 mod tray;
 mod update;
 
+#[cfg(not(target_os = "linux"))]
 use single_instance::SingleInstance;
 use std::fs;
 use std::sync::Arc;
@@ -42,13 +43,26 @@ fn main() {
     // macOS locks this file and Linux binds an abstract socket named after it: the path holds the
     // user's home, so each user has their own lock. Windows opens a named mutex, already per session.
     // `run` below never returns, so the lock is held until the process exits.
-    let lock_name = if cfg!(windows) {
-        "dev.coprimal.localchat".to_string()
-    } else {
-        dir.join("instance.lock").to_string_lossy().into_owned()
+    let lock_path = dir.join("instance.lock");
+    // Linux binds through std, whose sockets are close-on-exec: single-instance's socket was
+    // inherited by the server and by Velopack's updater, so the restarted app found it taken.
+    #[cfg(target_os = "linux")]
+    let (_instance, other_running) = match bind_lock(lock_path.to_string_lossy().as_bytes()) {
+        Ok(listener) => (Some(listener), false),
+        Err(err) => (None, err.kind() == std::io::ErrorKind::AddrInUse),
     };
-    let instance = SingleInstance::new(&lock_name).ok();
-    if instance.as_ref().is_some_and(|i| !i.is_single()) {
+    #[cfg(not(target_os = "linux"))]
+    let (_instance, other_running) = {
+        let lock_name = if cfg!(windows) {
+            "dev.coprimal.localchat".to_string()
+        } else {
+            lock_path.to_string_lossy().into_owned()
+        };
+        let instance = SingleInstance::new(&lock_name).ok();
+        let other_running = instance.as_ref().is_some_and(|i| !i.is_single());
+        (instance, other_running)
+    };
+    if other_running {
         if let Ok(url) = fs::read_to_string(&url_file) {
             let _ = opener::open_browser(url.trim());
         }
@@ -192,5 +206,35 @@ fn refresh(tray: &Tray, supervisor: &Supervisor, translocated: bool, updater: Op
     if let Some(u) = updater {
         let (text, enabled) = u.label();
         tray.set_update(&text, enabled);
+    }
+}
+
+/// One tray per user on Linux: an abstract socket that only this process holds.
+#[cfg(target_os = "linux")]
+fn bind_lock(name: &[u8]) -> std::io::Result<std::os::unix::net::UnixListener> {
+    use std::os::linux::net::SocketAddrExt;
+    use std::os::unix::net::{SocketAddr, UnixListener};
+    UnixListener::bind_addr(&SocketAddr::from_abstract_name(name)?)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::bind_lock;
+    use std::process::Command;
+
+    #[test]
+    fn child_processes_do_not_keep_the_instance_lock() {
+        let name = format!("localchat-test-lock-{}", std::process::id());
+        let lock = bind_lock(name.as_bytes()).unwrap();
+        // main treats only AddrInUse as "another instance runs".
+        let taken = bind_lock(name.as_bytes()).unwrap_err();
+        assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
+        // The server and Velopack's updater are children of the tray: they must not inherit it.
+        let mut child = Command::new("sleep").arg("5").spawn().unwrap();
+        drop(lock);
+        let rebound = bind_lock(name.as_bytes());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(rebound.is_ok(), "a child process kept the lock");
     }
 }
