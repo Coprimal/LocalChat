@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.2 (2026-12-03)
+
+- The default address is now `http://chat.local` (was `http://localchat.local`). Use `--name localchat` to keep the old one. A second instance becomes `chat-2.local`. ([#5af8ad6](https://github.com/Coprimal/LocalChat/commit/5af8ad6))
+
 ## v1.0.1 (2026-12-03)
 
 - Maintenance release: the first one published from GitHub Actions with npm trusted publishing. No changes to the CLI.
