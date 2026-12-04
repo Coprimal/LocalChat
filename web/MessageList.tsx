@@ -47,6 +47,12 @@ const INLINE_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/we
 
 type AttachmentInfo = Message['attachments'][number];
 
+/** A popup that opens upwards opens downwards instead when the top of the list would cut it off. */
+function flipIfClipped(el: HTMLElement | null) {
+  const list = el?.closest('.msg-list');
+  if (el && list && el.getBoundingClientRect().top < list.getBoundingClientRect().top) el.classList.add('flip-down');
+}
+
 const fileUrl = (a: AttachmentInfo) => `/files/${encodeURIComponent(a.id)}/${encodeURIComponent(a.name)}`;
 
 function formatSize(bytes: number): string {
@@ -636,7 +642,7 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
         )}
 
         {picker && (
-          <div className="msg-react-picker" role="group" aria-label="Quick reactions">
+          <div className="msg-react-picker" ref={flipIfClipped} role="group" aria-label="Quick reactions">
             {QUICK_EMOJI.map((emoji) => (
               <button key={emoji} type="button" className="quick-emoji" onClick={() => actions.react(m, emoji)} aria-label={`React with ${emoji}`}>
                 {emoji}
@@ -662,14 +668,14 @@ function Row({ m, first, last, me, users, handles, original, active, picker, men
             <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
           </ToolButton>
           <ToolButton label="Reply" onClick={() => actions.reply(m)}>
-            <path d="M8 5 3 10l5 5M3.5 10H12a5 5 0 0 1 5 5v1" />
+            <path d="M8.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5M16.5 10V5.5h-5v4.5h5c0 2.5-1.2 4-3.5 5" />
           </ToolButton>
           <span className="msg-more">
             <ToolButton label="More" onClick={() => actions.toggleMenu(m)} pressed={menu}>
               <path d="M4.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M13.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
             </ToolButton>
             {menu && (
-              <div className="popover msg-menu" role="menu" aria-label="More actions">
+              <div className="popover msg-menu" ref={flipIfClipped} role="menu" aria-label="More actions">
                 <button className="menu-item" type="button" role="menuitem" onClick={() => actions.copy(m)}>
                   Copy
                 </button>

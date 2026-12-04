@@ -2035,6 +2035,15 @@ a.menu-item {
   margin-bottom: 0;
 }
 
+/* A card at the top or bottom edge (reply, code block) has no line leading around it: give it the side padding. */
+.msg-bubble:has(> .msg-reply:first-child, > .md:first-child > pre:first-child) {
+  padding-top: var(--space-sm);
+}
+
+.msg-bubble:has(> .md:last-child > pre:last-child) {
+  padding-bottom: var(--space-sm);
+}
+
 /* Insets in a bubble: one ink tint that works on both bubble colours, light and dark */
 .msg-bubble .md code {
   background: color-mix(in oklch, currentColor 9%, transparent);
@@ -2560,6 +2569,7 @@ a.menu-item {
   bottom: calc(100% + var(--space-2xs));
   left: 0;
   z-index: var(--z-dropdown);
+  max-width: none;
   display: flex;
   gap: var(--space-3xs);
   padding: var(--space-2xs);
@@ -2571,6 +2581,13 @@ a.menu-item {
 .msg-mine .msg-react-picker {
   left: auto;
   right: 0;
+}
+
+/* No room above, under the top of the list: the picker and the "..." menu open downwards (flipIfClipped). */
+.msg-react-picker.flip-down,
+.msg-menu.flip-down {
+  top: calc(100% + var(--space-2xs));
+  bottom: auto;
 }
 
 .quick-emoji {
