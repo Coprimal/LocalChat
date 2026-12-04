@@ -27,8 +27,10 @@ Chat with everyone on your Wi-Fi: one command hosts a chat server, everyone else
 On the host machine (Node 22.18 or later):
 
 ```sh
-npx @coprimal/localchat
+npx -y @coprimal/localchat@latest
 ```
+
+`@latest` runs the newest version each time, and `-y` skips npx's install prompt.
 
 Then, on any device on the same network, open `http://chat.local`, or the IP URL it prints, or scan the QR code. Pick a name and chat.
 

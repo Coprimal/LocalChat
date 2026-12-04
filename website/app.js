@@ -62,7 +62,7 @@ const LINES = [
 ];
 
 async function bootHost() {
-  const cmd = 'npx @coprimal/localchat';
+  const cmd = 'npx -y @coprimal/localchat@latest';
   term.innerHTML = '<span class="c-dim">$</span> <span class="typed"></span><span class="cursor"></span>';
   const typed = $('.typed', term);
   await wait(500);
