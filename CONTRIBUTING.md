@@ -14,7 +14,7 @@ pnpm test          # run the tests
 pnpm typecheck     # type-check server and web
 ```
 
-Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and announces `localchat-dev.local`, so it never touches `~/.localchat`. Other devices on the network open `http://localchat-dev.local:5173` or `http://<your IP>:5173` (the terminal prints them).
+Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and announces `chat-dev.local`, so it never touches `~/.localchat`. Other devices on the network open `http://chat-dev.local:5173` or `http://<your IP>:5173` (the terminal prints them).
 
 `pnpm check:package` checks what `npm publish` would upload (run `pnpm build` first).
 

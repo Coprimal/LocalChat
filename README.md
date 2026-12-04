@@ -89,11 +89,11 @@ pnpm build && pnpm start   # run the production build
 
 In `pnpm dev`, everyone opens Vite's port 5173 (Vite passes the API and sockets to the server on port 3000; don't open 3000 itself):
 
-| Who                      | Open                                                          |
-| ------------------------ | ------------------------------------------------------------- |
-| The dev machine          | `http://localhost:5173`                                       |
-| Other devices            | `http://localchat-dev.local:5173`, or `http://<host IP>:5173` |
-| Admin (dev machine only) | `http://localhost:5173/admin`                                 |
+| Who                      | Open                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| The dev machine          | `http://localhost:5173`                                  |
+| Other devices            | `http://chat-dev.local:5173`, or `http://<host IP>:5173` |
+| Admin (dev machine only) | `http://localhost:5173/admin`                            |
 
 The terminal prints these addresses. Dev data lives in `.localchat-dev/`, apart from `~/.localchat`. Release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
