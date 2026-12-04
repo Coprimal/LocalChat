@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.7 (2026-12-04)
+
+- The file viewer colours code by language, in light and dark mode. Large files (over 512 KB) and plain text such as `.txt` and `.log` stay uncoloured. ([#8191bf9](https://github.com/Coprimal/LocalChat/commit/8191bf9))
+- JSON files open as a collapsible tree (keys, strings, numbers and booleans in their own colours) with a Tree / Text switch for the indented text. Big numbers keep their exact digits. ([#8191bf9](https://github.com/Coprimal/LocalChat/commit/8191bf9))
+- Code blocks in a message are wrapped by default; "Wrap lines" turns it off for one block. ([#9556d61](https://github.com/Coprimal/LocalChat/commit/9556d61))
+- Pin can now be chosen as a hover quick action in Settings. ([#bcf2030](https://github.com/Coprimal/LocalChat/commit/bcf2030))
+- The sidebar footer shows the LocalChat version. ([#2990d2f](https://github.com/Coprimal/LocalChat/commit/2990d2f))
+
 ## v1.0.6 (2026-12-04)
 
 - The hover toolbar of a message now shows Copy and Wrap lines (the latter only on messages with a code block); React and Reply moved into the "..." menu. ([#a6dfac9](https://github.com/Coprimal/LocalChat/commit/a6dfac9))
