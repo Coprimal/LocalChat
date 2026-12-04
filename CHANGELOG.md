@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.5 (2026-12-03)
+
+- Messages are now chat bubbles, as in Messenger and Teams: yours on the right, everyone else's on the left, with the avatar outside the bubble and rounded corners that join within a run of messages. ([#4137eca](https://github.com/Coprimal/LocalChat/commit/4137eca))
+- The hover toolbar sits beside the bubble, centred on its height: React, Reply (now a quote icon) and a "..." menu with Copy, Wrap lines, Pin, Edit and Delete. The reaction picker and the menu open downwards when there is no room above. ([#6fb4405](https://github.com/Coprimal/LocalChat/commit/6fb4405), [#ad5fed2](https://github.com/Coprimal/LocalChat/commit/ad5fed2))
+- Code blocks in a message can be wrapped with "Wrap lines" instead of scrolling sideways. ([#cf9c918](https://github.com/Coprimal/LocalChat/commit/cf9c918))
+- The README and the website now run `npx -y @coprimal/localchat@latest`, so the newest version always starts. ([#b37e230](https://github.com/Coprimal/LocalChat/commit/b37e230))
+
 ## v1.0.4 (2026-12-03)
 
 - The admin page opens again only at `localhost`, `127.0.0.1` or the machine's own IP address, not at `http://chat.local/admin` as v1.0.3 allowed: another device on the network could answer for a `*.local` name. The chat's "Admin" link goes to `localhost`. ([#4d27da1](https://github.com/Coprimal/LocalChat/commit/4d27da1))
