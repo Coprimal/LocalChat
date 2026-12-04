@@ -670,6 +670,7 @@ export function Sidebar({ me, users, conversations, loading, selectedId, onSelec
           );
         })}
       </div>
+      <footer className="sidebar-footer">LocalChat v{__APP_VERSION__}</footer>
     </nav>
   );
 }

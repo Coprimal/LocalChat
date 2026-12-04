@@ -858,6 +858,13 @@ select {
   padding: var(--space-2xs) var(--space-xs) var(--space-md);
 }
 
+.sidebar-footer {
+  padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--color-rule);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
 .sidebar-section + .sidebar-section {
   margin-top: var(--space-md);
 }

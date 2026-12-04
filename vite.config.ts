@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // The web UI lives in web/ and is built into dist/web, which the server serves.
@@ -8,9 +9,12 @@ import { fileURLToPath } from 'node:url';
 // The object form keeps the Host header (the string form sets changeOrigin), so the server's Host and Origin checks see the Vite address.
 const api = 'http://127.0.0.1:3000';
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const { version } = JSON.parse(readFileSync(dir('./package.json'), 'utf8'));
 
 export default defineConfig({
   root: 'web',
+  // The web UI ships in the same package as the server: its version is fixed at build time.
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
     {
