@@ -1,11 +1,10 @@
 name: Release
 
-# A v* tag builds the desktop app for every channel and creates the GitHub Release.
-# Nothing is published to npm: the desktop app is the only distribution.
+# Builds the desktop app for every channel and creates the GitHub Release. Nothing goes to npm.
+# Releases are built on the maintainer's machine; this is the manual fallback only: run it on the
+# tag, `gh workflow run publish.yml --ref vX.Y.Z`. A pushed tag no longer starts it.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions: {}
 
