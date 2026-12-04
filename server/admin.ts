@@ -15,19 +15,15 @@ import { checkTarget, listFolders, StorageError, suggestions } from './storage.t
 
 const isLoopback = (a: string | undefined) => !!a && (/^127\./.test(a) || a === '::1' || /^::ffff:127\./i.test(a));
 
-/** This server's mDNS name (`chat.local`), set once it is known; the admin page also opens at it. */
-let ownName: string | undefined;
-export const setOwnName = (name: string) => void (ownName = `${name.toLowerCase()}.local`);
-
 /**
  * True when the request comes from this machine: every hop (the connection, then the clients named by forwarding
- * headers, e.g. `pnpm dev`'s Vite) is one of this machine's addresses, and the Host is localhost, one of its IPs or
- * its own mDNS name (http://chat.local), so the admin page keeps the host the chat was opened at. Any other name
- * re-pointed at this machine (DNS rebinding, e.g. a fake `evil.local`) gets nothing.
+ * headers, e.g. `pnpm dev`'s Vite) is one of this machine's addresses, and the Host is localhost or one of its IPs.
+ * No name is trusted but localhost: a `*.local` name (even this server's own) can be answered by another device
+ * on the network (mDNS spoofing, DNS rebinding), so it gets nothing.
  */
 export function isLocal(req: FastifyRequest): boolean {
   const host = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1').toLowerCase();
-  if (host !== 'localhost' && host !== ownName && !(isIP(host) !== 0 && ownAddress(host))) return false;
+  if (host !== 'localhost' && !(isIP(host) !== 0 && ownAddress(host))) return false;
   const hops = forwardedHops(req);
   return !!hops && [req.socket.remoteAddress ?? '', ...hops].every(ownAddress);
 }
@@ -47,6 +43,15 @@ function ownAddress(addr: string): boolean {
   const ip = addr.replace(/^::ffff:/i, '');
   if (isLoopback(ip)) return true;
   return Object.values(networkInterfaces()).some((list) => list?.some((a) => a.address === ip));
+}
+
+/**
+ * Looser than isLocal: also this machine through its own network name (http://chat.local). Decides only
+ * whether the chat links to the admin page (at localhost); the page itself still needs isLocal.
+ */
+export function fromThisMachine(req: FastifyRequest): boolean {
+  const hops = forwardedHops(req);
+  return !!hops && [req.socket.remoteAddress ?? '', ...hops].every(ownAddress);
 }
 
 const VERSION: string = (() => {
@@ -103,8 +108,8 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
   const bad = (reply: FastifyReply, error: string) => reply.code(400).send({ error });
   let moving = false;
 
-  // Outside the local-only scope: anyone may ask, the answer is only true where the admin page opens.
-  app.get('/api/admin-link', async (req) => ({ show: isLocal(req) }));
+  // Outside the local-only scope: anyone may ask, the answer is only true on this machine.
+  app.get('/api/admin-link', async (req) => ({ show: fromThisMachine(req) }));
 
   app.register(
     async (admin) => {

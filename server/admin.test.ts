@@ -5,12 +5,10 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { io } from 'socket.io-client';
-import { setOwnName } from './admin.ts';
 import { buildApp } from './app.ts';
 import { attachSocket } from './socket.ts';
 import { checkTarget, copyData, resolveDataDir, setDataDir, StorageError } from './storage.ts';
 
-setOwnName('chat');
 const own = Object.values(networkInterfaces()).flat().find((a) => a && !a.internal)?.address;
 const dir = mkdtempSync(join(tmpdir(), 'localchat-admin-'));
 const relocated: string[] = [];
@@ -43,16 +41,16 @@ test('the admin API answers only this machine', async () => {
   assert.equal((await admin('/overview', { headers: { host: '127.evil.com' } })).statusCode, 403);
   assert.equal((await admin('/overview', { headers: { host: '127.0.0.1:3000' } })).statusCode, 200);
   assert.equal((await admin('/overview', { headers: { host: '[::1]:3000' } })).statusCode, 200);
-  // The host the chat was opened at: this server's own mDNS name, or this machine's own address.
-  assert.equal((await admin('/overview', { headers: { host: 'chat.local' } })).statusCode, 200);
-  assert.equal((await admin('/overview', { headers: { host: 'CHAT.local:5173' } })).statusCode, 200);
-  assert.equal((await admin('/overview', { remoteAddress: '192.0.2.9', headers: { host: 'chat.local' } })).statusCode, 403);
+  // No *.local name is trusted, not even this server's own: another device can answer mDNS for it.
+  assert.equal((await admin('/overview', { headers: { host: 'chat.local' } })).statusCode, 403);
+  assert.equal((await admin('/overview', { headers: { host: 'CHAT.local:5173' } })).statusCode, 403);
   assert.equal((await admin('/overview', { headers: { host: '192.0.2.9' } })).statusCode, 403);
   if (own) {
-    assert.equal((await admin('/overview', { remoteAddress: own, headers: { host: 'chat.local' } })).statusCode, 200);
+    // This machine's own address works as a Host (an IP can't be re-pointed by another device).
     assert.equal((await admin('/overview', { remoteAddress: own, headers: { host: own } })).statusCode, 200);
-    // `pnpm dev`: Vite on this machine passes on a request this machine's browser sent to chat-dev.local.
-    assert.equal((await admin('/overview', { headers: { host: 'chat.local', 'x-forwarded-for': own } })).statusCode, 200);
+    assert.equal((await admin('/overview', { remoteAddress: own, headers: { host: 'chat.local' } })).statusCode, 403);
+    // `pnpm dev`: Vite on this machine passes on a request from this machine's own address.
+    assert.equal((await admin('/overview', { headers: { 'x-forwarded-for': own } })).statusCode, 200);
   }
   // A proxy on this machine (Vite in `pnpm dev`) names the real client: forwarding headers can only deny.
   assert.equal((await admin('/overview', { headers: { 'x-forwarded-for': '192.0.2.9' } })).statusCode, 403);
@@ -65,15 +63,14 @@ test('the admin API answers only this machine', async () => {
   assert.equal(res.statusCode, 403);
 });
 
-test('the chat links to the admin page only where it opens', async () => {
+test('the welcome screen links to the admin page only on this machine', async () => {
   const link = async (remoteAddress?: string, headers: Record<string, string> = {}) =>
     (await app.inject({ url: '/api/admin-link', remoteAddress, headers: { host: 'chat.local', ...headers } })).json().show;
   assert.equal(await link(), true);
-  // This machine through its own network address (http://chat.local) too.
+  // This machine through its own network address (http://chat.local) too: the link then points at localhost.
   if (own) assert.equal(await link(own), true);
   assert.equal(await link('192.0.2.7'), false);
   assert.equal(await link(undefined, { 'x-forwarded-for': '192.0.2.7' }), false);
-  assert.equal(await link(undefined, { host: 'evil.local' }), false);
 });
 
 test('channels hold every user, and new users join them all', async () => {

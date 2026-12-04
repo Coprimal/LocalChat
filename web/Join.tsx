@@ -120,8 +120,8 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   return (
     <main className="join">
       {adminLink && (
-        // Same host as this page (localhost, chat.local or an IP of this machine): the admin page opens at each of them.
-        <a className="btn join-admin" href="/admin">
+        // The admin page opens only at localhost (not at the network address this page may have been opened with).
+        <a className="btn join-admin" href={`http://localhost${location.port ? `:${location.port}` : ''}/admin`}>
           <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
             <path
               d="M10 2.5 3.5 5v4.6c0 4 2.8 7 6.5 7.9 3.7-.9 6.5-3.9 6.5-7.9V5L10 2.5Z"

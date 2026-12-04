@@ -55,7 +55,7 @@ Port 80 is used when it is free; otherwise LocalChat takes 8080 (or any free por
 
 ## Admin page
 
-On the host machine, open `http://localhost/admin` (add the port if the server printed one), or `/admin` at the address the chat is open at (`http://chat.local/admin`): the chat's menu links there, so the host stays the same. It opens only on the host machine: other devices are refused.
+On the host machine, open `http://localhost/admin` (add the port if the server printed one). It opens only there, at `localhost`, `127.0.0.1` or the machine's own IP address: other devices, and the host itself through a `*.local` name such as `http://chat.local`, are refused. The chat's menu links to it.
 
 - Overview: counts, disk use, network URLs.
 - Users: rename, remove a photo, sign out everywhere (names with a password), reset a name.
