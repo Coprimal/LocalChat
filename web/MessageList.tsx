@@ -93,6 +93,8 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   const [flashId, setFlashId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [pickerId, setPickerId] = useState<number | null>(null);
+  // The "..." menu of one message (copy, wrap, pin, edit, delete).
+  const [menuId, setMenuId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
   const [viewing, setViewing] = useState<AttachmentInfo | null>(null);
@@ -192,16 +194,16 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
     if (el && hasMore && el.scrollHeight <= el.clientHeight) loadOlder();
   }, [messages, hasMore]);
 
-  // An open toolbar (long-press) or reaction picker closes on any press outside the toolbar
+  // An open toolbar (long-press), reaction picker or "..." menu closes on any press outside them
   // (the full emoji picker, portaled to <body>, counts as inside).
   useEffect(() => {
-    if (activeId == null && pickerId == null) return;
+    if (activeId == null && pickerId == null && menuId == null) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Element && e.target.closest('.msg-actions, .emoji-popover'))) closeMenus();
+      if (!(e.target instanceof Element && e.target.closest('.msg-actions, .msg-react-picker, .emoji-popover'))) closeMenus();
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
-  }, [activeId, pickerId]);
+  }, [activeId, pickerId, menuId]);
 
   function onScroll() {
     const el = scrollRef.current;
@@ -219,6 +221,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   function closeMenus() {
     setActiveId(null);
     setPickerId(null);
+    setMenuId(null);
   }
 
   const actions: RowActions = {
@@ -227,7 +230,12 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
       act(emit('msg:react', { messageId: m.id, emoji }));
     },
     togglePicker(m) {
+      setMenuId(null);
       setPickerId((id) => (id === m.id ? null : m.id));
+    },
+    toggleMenu(m) {
+      setPickerId(null);
+      setMenuId((id) => (id === m.id ? null : m.id));
     },
     more(m, button) {
       // The quick picker stays open, so its "+" closes the full picker again.
@@ -298,35 +306,38 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
   /* Rows: date separators, author groups. */
 
   const rows: ReactNode[] = [];
-  let prevMsg: Message | undefined;
-  for (const m of messages) {
-    const newDay = !prevMsg || dayKey(prevMsg.createdAt) !== dayKey(m.createdAt);
-    if (newDay) {
+  // Does `m` start a new author group after `prevMsg` (new day, other author, long pause)?
+  const startsGroup = (m: Message, prevMsg: Message | undefined) =>
+    !prevMsg || dayKey(prevMsg.createdAt) !== dayKey(m.createdAt) || prevMsg.userId !== m.userId || m.createdAt - prevMsg.createdAt > GROUP_MS;
+  messages.forEach((m, i) => {
+    const prevMsg = messages[i - 1];
+    const next = messages[i + 1];
+    if (!prevMsg || dayKey(prevMsg.createdAt) !== dayKey(m.createdAt)) {
       rows.push(
         <div className="date-sep" key={`d${m.id}`} role="separator">
           <span>{dayLabel(m.createdAt)}</span>
         </div>,
       );
     }
-    const first = newDay || !prevMsg || prevMsg.userId !== m.userId || m.createdAt - prevMsg.createdAt > GROUP_MS;
     rows.push(
       <Row
         key={m.id}
         m={m}
-        first={first}
+        first={startsGroup(m, prevMsg)}
+        last={!next || startsGroup(next, m)}
         me={me}
         users={users}
         handles={handles}
         original={m.reply ? byId.get(m.reply.id) : undefined}
         active={activeId === m.id}
         picker={pickerId === m.id}
+        menu={menuId === m.id}
         flash={flashId === m.id}
         enter={liveAfter.current != null && m.id > liveAfter.current}
         actions={actions}
       />,
     );
-    prevMsg = m;
-  }
+  });
 
   return (
     <>
@@ -343,7 +354,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
           if (press.current?.fired) e.preventDefault();
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && (activeId != null || pickerId != null)) closeMenus();
+          if (e.key === 'Escape' && (activeId != null || pickerId != null || menuId != null)) closeMenus();
         }}
       >
         <div className="msg-list-inner" ref={innerRef}>
@@ -420,6 +431,7 @@ export function MessageList({ history, me, users, handles, target, onLoadOlder, 
 type RowActions = {
   react: (m: Message, emoji: string) => void;
   togglePicker: (m: Message) => void;
+  toggleMenu: (m: Message) => void;
   more: (m: Message, button: HTMLElement) => void;
   reply: (m: Message) => void;
   copy: (m: Message) => void;
@@ -433,6 +445,8 @@ type RowActions = {
 type RowProps = {
   m: Message;
   first: boolean;
+  /** Last message of its author group: the bubble's corner on the author's side stays round. */
+  last: boolean;
   me: Me;
   users: Map<number, PublicUser>;
   handles: Set<string>;
@@ -440,6 +454,8 @@ type RowProps = {
   original: Message | undefined;
   active: boolean;
   picker: boolean;
+  /** The "..." menu is open. */
+  menu: boolean;
   flash: boolean;
   /** Arrived while the list was open (styles.css: .msg-enter). */
   enter: boolean;
@@ -449,7 +465,7 @@ type RowProps = {
 const nameOf = (users: Map<number, PublicUser>, id: number | null) =>
   (id != null && users.get(id)?.displayName) || 'Unknown';
 
-function Row({ m, first, me, users, handles, original, active, picker, flash, enter, actions }: RowProps) {
+function Row({ m, first, last, me, users, handles, original, active, picker, menu, flash, enter, actions }: RowProps) {
   const deleted = m.deletedAt != null;
   const mine = m.userId === me.id;
   const author = users.get(m.userId);
@@ -469,9 +485,10 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
   const className = [
     'msg',
     first && 'msg-first',
+    last && 'msg-last',
     mine && 'msg-mine',
     deleted && 'msg-is-deleted',
-    (active || picker) && 'msg-active',
+    (active || picker || menu) && 'msg-active',
     flash && 'msg-flash',
     enter && 'msg-enter',
     wrap && 'msg-wrap',
@@ -485,9 +502,10 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
 
   return (
     <div className={className} data-mid={m.id}>
+      {/* Others: the avatar on a group's first message. Own messages: no avatar, as in Messenger and Teams. */}
       <div className="msg-gutter">
         {first ? (
-          <Avatar name={name} colorKey={author?.handle ?? `user:${m.userId}`} src={avatarUrl(author?.avatar)} />
+          !mine && <Avatar name={name} colorKey={author?.handle ?? `user:${m.userId}`} src={avatarUrl(author?.avatar)} />
         ) : (
           <time className="msg-side-time" dateTime={new Date(m.createdAt).toISOString()} title={fullTime(m.createdAt)}>
             {timeOf(m.createdAt)}
@@ -498,7 +516,7 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
       <div className="msg-main">
         {first && (
           <div className="msg-head">
-            <strong className="msg-author">{name}</strong>
+            {!mine && <strong className="msg-author">{name}</strong>}
             <time className="msg-time" dateTime={new Date(m.createdAt).toISOString()} title={fullTime(m.createdAt)}>
               {timeOf(m.createdAt)}
             </time>
@@ -521,19 +539,23 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
           </div>
         )}
 
-        {reply && !deleted && (
-          <button className="msg-reply" type="button" onClick={() => actions.jump(reply.id)} title="Go to the original message">
-            <strong>{nameOf(users, reply.userId)}</strong>
-            <span className={replyDeleted ? 'msg-reply-text deleted' : 'msg-reply-text'}>
-              {replyDeleted ? 'Message deleted' : plainText(replyText) || 'Attachment'}
-            </span>
-          </button>
-        )}
+        {(deleted || html || reply) && (
+          <div className="msg-bubble">
+            {reply && !deleted && (
+              <button className="msg-reply" type="button" onClick={() => actions.jump(reply.id)} title="Go to the original message">
+                <strong>{nameOf(users, reply.userId)}</strong>
+                <span className={replyDeleted ? 'msg-reply-text deleted' : 'msg-reply-text'}>
+                  {replyDeleted ? 'Message deleted' : plainText(replyText) || 'Attachment'}
+                </span>
+              </button>
+            )}
 
-        {deleted ? (
-          <p className="msg-deleted">Message deleted</p>
-        ) : (
-          html && <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+            {deleted ? (
+              <p className="msg-deleted">Message deleted</p>
+            ) : (
+              html && <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+            )}
+          </div>
         )}
 
         {!deleted && m.attachments.length > 0 && (
@@ -612,55 +634,74 @@ function Row({ m, first, me, users, handles, original, active, picker, flash, en
             })}
           </div>
         )}
+
+        {picker && (
+          <div className="msg-react-picker" role="group" aria-label="Quick reactions">
+            {QUICK_EMOJI.map((emoji) => (
+              <button key={emoji} type="button" className="quick-emoji" onClick={() => actions.react(m, emoji)} aria-label={`React with ${emoji}`}>
+                {emoji}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="quick-emoji quick-emoji-more"
+              onClick={(e) => actions.more(m, e.currentTarget)}
+              aria-label="More reactions"
+              title="More reactions"
+            >
+              +
+            </button>
+          </div>
+        )}
       </div>
 
+      {/* Beside the bubble as in Messenger: React and Reply, the rest in "...". */}
       {!deleted && (
         <div className="msg-actions" role="toolbar" aria-label="Message actions">
-          <ToolButton label="React" onClick={() => actions.togglePicker(m)}>
+          <ToolButton label="React" onClick={() => actions.togglePicker(m)} pressed={picker}>
             <path d="M10 17.5a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM7 11.5s1 1.8 3 1.8 3-1.8 3-1.8M7.5 8h.01M12.5 8h.01" />
           </ToolButton>
           <ToolButton label="Reply" onClick={() => actions.reply(m)}>
             <path d="M8 5 3 10l5 5M3.5 10H12a5 5 0 0 1 5 5v1" />
           </ToolButton>
-          <ToolButton label="Copy" onClick={() => actions.copy(m)}>
-            <path d="M7 7V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v7a1.5 1.5 0 0 1-1.5 1.5H13M4.5 7h7A1.5 1.5 0 0 1 13 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7Z" />
-          </ToolButton>
-          {html.includes('<pre') && (
-            <ToolButton label={wrap ? 'Unwrap lines' : 'Wrap lines'} onClick={() => setWrap((w) => !w)} pressed={wrap}>
-              <path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-3M13 14l-2 2 2 2M3 15h5" />
+          <span className="msg-more">
+            <ToolButton label="More" onClick={() => actions.toggleMenu(m)} pressed={menu}>
+              <path d="M4.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M9 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0M13.5 10a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
             </ToolButton>
-          )}
-          <ToolButton label={m.pinnedAt == null ? 'Pin' : 'Unpin'} onClick={() => actions.pin(m)} pressed={m.pinnedAt != null}>
-            <path d="M12.5 3 17 7.5l-3 1.5-3 3 .5 3.5L4.5 8.5 8 9l3-3zM7.5 12.5 3 17" />
-          </ToolButton>
-          {mine && (
-            <>
-              <ToolButton label="Edit" onClick={() => actions.edit(m)}>
-                <path d="M13.5 3.5 16.5 6.5 7 16H4v-3zM11.5 5.5l3 3" />
-              </ToolButton>
-              <ToolButton label="Delete" onClick={() => actions.remove(m)} danger>
-                <path d="M4 5.5h12M8 5.5V4h4v1.5M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" />
-              </ToolButton>
-            </>
-          )}
-          {picker && (
-            <div className="msg-react-picker" role="group" aria-label="Quick reactions">
-              {QUICK_EMOJI.map((emoji) => (
-                <button key={emoji} type="button" className="quick-emoji" onClick={() => actions.react(m, emoji)} aria-label={`React with ${emoji}`}>
-                  {emoji}
+            {menu && (
+              <div className="popover msg-menu" role="menu" aria-label="More actions">
+                <button className="menu-item" type="button" role="menuitem" onClick={() => actions.copy(m)}>
+                  Copy
                 </button>
-              ))}
-              <button
-                type="button"
-                className="quick-emoji quick-emoji-more"
-                onClick={(e) => actions.more(m, e.currentTarget)}
-                aria-label="More reactions"
-                title="More reactions"
-              >
-                +
-              </button>
-            </div>
-          )}
+                {html.includes('<pre') && (
+                  <button
+                    className="menu-item"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setWrap((w) => !w);
+                      actions.toggleMenu(m);
+                    }}
+                  >
+                    {wrap ? 'Unwrap lines' : 'Wrap lines'}
+                  </button>
+                )}
+                <button className="menu-item" type="button" role="menuitem" onClick={() => actions.pin(m)}>
+                  {m.pinnedAt == null ? 'Pin' : 'Unpin'}
+                </button>
+                {mine && (
+                  <>
+                    <button className="menu-item" type="button" role="menuitem" onClick={() => actions.edit(m)}>
+                      Edit
+                    </button>
+                    <button className="menu-item danger" type="button" role="menuitem" onClick={() => actions.remove(m)}>
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </span>
         </div>
       )}
     </div>
