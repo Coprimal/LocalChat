@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.0 (2026-12-05)
+
+- LocalChat can now serve HTTPS next to HTTP, from its own certificate authority (CA) that each device trusts once. HTTP keeps working. Over HTTPS the browser offers "Install app" and notifications work, and the old warnings about an insecure page go away. ([#4cd4e8e](https://github.com/Coprimal/LocalChat/commit/4cd4e8e))
+- The CA never leaves the host and can only vouch for `.local` names, `localhost` and private IPv4 addresses, never for other websites. It is marked for web servers only, so Windows also refuses anything it signs for other uses. ([#f368234](https://github.com/Coprimal/LocalChat/commit/f368234)) ([#fd18489](https://github.com/Coprimal/LocalChat/commit/fd18489))
+- A device that has not trusted the CA yet sees a banner with a link to a new setup guide at `/setup` (steps for iPhone, Android, Mac, Windows and Linux, with the CA fingerprint to check). The admin page has an HTTPS card with a QR code of that guide. ([#17dfc23](https://github.com/Coprimal/LocalChat/commit/17dfc23))
+- Once a device trusts the CA, the http address moves to https by itself and asks "Continue as @name?" once, so the same name keeps working. ([#17dfc23](https://github.com/Coprimal/LocalChat/commit/17dfc23))
+- Notifications come from a small service worker, and tapping one opens the conversation. ([#17dfc23](https://github.com/Coprimal/LocalChat/commit/17dfc23))
+- The website has a Docs page and a Privacy page, and the README and CONTRIBUTING describe HTTPS. ([#31eed17](https://github.com/Coprimal/LocalChat/commit/31eed17)) ([#017888b](https://github.com/Coprimal/LocalChat/commit/017888b))
+- The tray menu has an About LocalChat item. ([#0a919a2](https://github.com/Coprimal/LocalChat/commit/0a919a2))
+
 ## v1.1.0 (2026-12-04)
 
 - LocalChat is now a desktop app: install it once and it sits in the menu bar or system tray, runs the server in the background, starts at login and shows its status and the chat address. Downloads for macOS (Apple silicon and Intel), Windows and Linux (x64 and arm64) are on the releases page. ([#f011924](https://github.com/Coprimal/LocalChat/commit/f011924), [#8efa013](https://github.com/Coprimal/LocalChat/commit/8efa013))
