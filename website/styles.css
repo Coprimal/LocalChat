@@ -557,6 +557,10 @@ h1 {
   background: oklch(82% 0.13 85);
 }
 
+.tray-menu .tray-off {
+  color: var(--term-dim);
+}
+
 .tray-open {
   background: oklch(55% 0.19 258);
   color: oklch(99% 0 0);
@@ -1175,26 +1179,26 @@ input:focus {
   color: var(--ink);
 }
 
-/* Short laptop screens: a tighter hero so the demo's name field shows without scrolling */
+/* Short laptop screens: a tighter hero so the demo's name field and Join button show without scrolling */
 
-@media (min-width: 901px) and (max-height: 910px) {
+@media (min-width: 901px) and (max-height: 980px) {
   .hero {
-    padding-top: 28px;
-    padding-bottom: 20px;
+    padding-top: 14px;
+    padding-bottom: 16px;
   }
 
   h1 {
-    margin-top: 14px;
-    font-size: 3.25rem;
+    margin-top: 10px;
+    font-size: 3rem;
   }
 
   .lede {
-    margin-top: 12px;
+    margin-top: 10px;
   }
 
   .dl {
-    margin-top: 20px;
-    gap: 10px;
+    margin-top: 16px;
+    gap: 8px;
   }
 
   .dl-main {
@@ -1209,7 +1213,7 @@ input:focus {
   }
 
   .cmd-note {
-    margin-top: 12px;
+    margin-top: 8px;
   }
 
   .stage {
@@ -1217,11 +1221,11 @@ input:focus {
   }
 
   .stage-tag {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
 
   .join {
-    padding-top: 24px;
+    padding-top: 16px;
   }
 }
 

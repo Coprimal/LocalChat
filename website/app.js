@@ -14,21 +14,36 @@ function detectBuild() {
   if (navigator.userAgentData?.mobile || /android|iphone|ipad|ipod|mobile/i.test(ua)) return null;
   if (/cros|chrome os/i.test(platform + ' ' + ua)) return null;
   // iPadOS asks for the desktop site and reports a Mac with a touch screen
-  if (/mac/.test(platform)) return navigator.maxTouchPoints > 1 ? null : 'mac-arm64'; // Intel Macs can't be told apart
+  if (/mac/.test(platform)) return navigator.maxTouchPoints > 1 ? null : 'mac-arm64';
   if (/win/.test(platform)) return 'win-x64';
-  if (/linux/.test(platform) || /linux/i.test(ua)) return 'linux-x64'; // ARM64 stays in the list below
+  if (/linux/.test(platform) || /linux/i.test(ua)) return 'linux-x64';
   return null;
 }
 
-const build = detectBuild();
-if (build) {
+function pickBuild(build) {
   for (const box of document.querySelectorAll('.dl')) {
     const link = $(`[data-dl="${build}"]`, box);
     const main = $('.dl-main', box);
+    $('.picked', box)?.classList.remove('picked');
     main.href = link.href;
     $('.dl-label', main).textContent = `Download for ${link.dataset.os}`;
     $('.dl-detail', main).textContent = link.dataset.detail;
     link.classList.add('picked');
+  }
+}
+
+const build = detectBuild();
+if (build) {
+  pickBuild(build);
+  // Only Chromium tells the CPU apart (Intel Mac, ARM Linux); Safari and Firefox keep the default above.
+  if (build !== 'win-x64') {
+    navigator.userAgentData
+      ?.getHighEntropyValues(['architecture'])
+      .then(({ architecture }) => {
+        if (build === 'mac-arm64' && architecture === 'x86') pickBuild('mac-x64');
+        if (build === 'linux-x64' && architecture === 'arm') pickBuild('linux-arm64');
+      })
+      .catch(() => {});
   }
 }
 
