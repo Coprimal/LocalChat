@@ -17,6 +17,11 @@ export function urlSuffix(serverPort: number): string {
   return port === 80 ? '' : `:${port}`;
 }
 
+/** The port part of the HTTPS URLs (empty for port 443). HTTPS is off in `pnpm dev`, so no Vite override here. */
+export function httpsSuffix(port: number): string {
+  return port === 443 ? '' : `:${port}`;
+}
+
 const toInt =(ip: string) => ip.split('.').reduce((n, b) => n * 256 + Number(b), 0);
 
 /** The address on the same subnet as `remote`, else the first one (also for this host's own queries). */

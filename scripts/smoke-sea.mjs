@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 
 // Smoke test for the desktop sidecar: node scripts/smoke-sea.mjs <bin> <webDir>
-// Starts it in app mode, waits for the ready line, loads the chat and admin pages,
-// then closes stdin and expects a clean exit.
+// Starts it in app mode, waits for the ready line, loads the chat and admin pages and the chat over HTTPS
+// (trusting the server's own CA), then closes stdin and expects a clean exit.
 
 import { spawn } from "node:child_process";
+import { X509Certificate } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { get } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -17,7 +19,7 @@ if (!bin || !webDir) {
 }
 
 const data = mkdtempSync(join(tmpdir(), "localchat-smoke-"));
-const child = spawn(resolve(bin), ["--port", "0", "--data", data, "--name", "chat-smoke"], {
+const child = spawn(resolve(bin), ["--port", "0", "--https-port", "0", "--data", data, "--name", "chat-smoke"], {
   env: { ...process.env, LOCALCHAT_APP: "1", LOCALCHAT_WEB_DIR: resolve(webDir) },
   stdio: ["pipe", "pipe", "inherit"],
 });
@@ -42,11 +44,28 @@ async function expectPage(url) {
   console.log(`ok   ${url}`);
 }
 
+async function expectHttps(httpUrl) {
+  const { port } = await (await fetch(new URL("/api/https", httpUrl))).json();
+  if (!port) throw new Error("HTTPS is off");
+  const der = Buffer.from(await (await fetch(new URL("/localchat-ca.crt", httpUrl))).arrayBuffer());
+  const ca = new X509Certificate(der).toString();
+  const url = `https://localhost:${port}/`;
+  const { status, body } = await new Promise((done, fail) =>
+    get(url, { ca }, (res) => {
+      let body = "";
+      res.setEncoding("utf8").on("data", (chunk) => (body += chunk)).on("end", () => done({ status: res.statusCode, body }));
+    }).on("error", fail),
+  );
+  if (status !== 200 || !body.includes("<html")) throw new Error(`${url} → ${status}, not an HTML page`);
+  console.log(`ok   ${url} (trusted by the server's CA)`);
+}
+
 try {
   const ready = await Promise.race([waitReady(), timeout(15_000, "ready line")]);
   console.log(`ok   ready on port ${ready.port}, version ${ready.version}`);
   await expectPage(ready.urls.local);
   await expectPage(ready.urls.admin);
+  await expectHttps(ready.urls.local);
   child.stdin.end();
   const code = await Promise.race([exited, timeout(5_000, "exit after stdin closed")]);
   if (code !== 0) throw new Error(`exit code ${code} after stdin closed`);

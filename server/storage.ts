@@ -9,8 +9,8 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 const POINTER = 'location.json';
 /** What a data folder holds, copied when the data moves. */
 const DATA_ENTRIES = ['localchat.db', 'files', 'avatars'];
-/** Entries that don't make a folder "not empty". */
-const IGNORED = new Set(['.DS_Store', 'desktop.ini', 'Icon\r', POINTER]);
+/** Entries that don't make a folder "not empty" (`tls`: the base folder's CA, which never moves). */
+const IGNORED = new Set(['.DS_Store', 'desktop.ini', 'Icon\r', POINTER, 'tls']);
 
 /** An error whose message is safe to show on the admin page. */
 export class StorageError extends Error {}

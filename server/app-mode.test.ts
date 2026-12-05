@@ -11,7 +11,7 @@ import { io } from 'socket.io-client';
 const dir = mkdtempSync(join(tmpdir(), 'localchat-app-'));
 const child = spawn(
   process.execPath,
-  ['--disable-warning=ExperimentalWarning', 'server/cli.ts', '--port', '0', '--data', dir, '--name', 'chat-apptest'],
+  ['--disable-warning=ExperimentalWarning', 'server/cli.ts', '--port', '0', '--https-port', '0', '--data', dir, '--name', 'chat-apptest'],
   { cwd: resolve(import.meta.dirname, '..'), env: { ...process.env, LOCALCHAT_APP: '1' }, stdio: 'pipe' },
 );
 const exited = new Promise<number | null>((res) => child.once('exit', (code) => res(code)));

@@ -204,6 +204,8 @@ test('a cross-site POST or a foreign Host is refused with 403, also on a percent
   const rebound = { host: 'evil.example', origin: 'http://evil.example', cookie: frank.cookie };
   assert.equal(await raw('POST', '/api/logout', rebound), 403);
   assert.equal(await raw('GET', '/chat', { host: 'evil.example' }), 403);
+  // The HTTPS page of this same host is another origin for the HTTP listener.
+  assert.equal(await raw('POST', '/api/logout', { origin: url.replace('http:', 'https:'), cookie: frank.cookie }), 403);
   assert.equal((await fetch(`${url}/api/me`, { headers: { cookie: frank.cookie } })).status, 200, 'still signed in');
 });
 

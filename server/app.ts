@@ -2,7 +2,8 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createReadStream, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { isIP } from 'node:net';
+import { createServer as createHttpsServer } from 'node:https';
+import { isIP, type AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -18,6 +19,20 @@ export const COOKIE = 'lc_token';
 const KNOWN = 'lc_known';
 const MAX_KNOWN = 10;
 const COOKIE_OPTS = { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 365 * 24 * 3600 } as const;
+// The HTTPS listener has its own cookies (Secure, host-only): a Secure cookie named like the HTTP one would shadow it,
+// and the HTTP page could no longer read or replace its own.
+const SECURE_COOKIES = {
+  token: '__Host-lc_token',
+  known: '__Host-lc_known',
+  set: { ...COOKIE_OPTS, secure: true },
+  clear: { path: '/', secure: true },
+};
+const PLAIN_COOKIES = { token: COOKIE, known: KNOWN, set: COOKIE_OPTS, clear: { path: '/' } };
+/** The cookie names and options of a scheme: each listener reads and writes only its own. */
+const cookiesOf = (secure: boolean) => (secure ? SECURE_COOKIES : PLAIN_COOKIES);
+/** True on the HTTPS listener (Fastify trusts no proxy here, so this is the socket's own TLS). */
+const isSecure = (req: FastifyRequest) => req.protocol === 'https';
+const HANDOFF_MS = 5 * 60_000;
 
 const INLINE_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 // Avatars: the file extension in the id gives the type served back. The web UI downscales to 256 px first.
@@ -37,9 +52,9 @@ const WEB_DIR = [
   join(import.meta.dirname, '..', 'dist', 'web'),
 ].find((d): d is string => !!d && existsSync(join(d, 'index.html')));
 
-/** The raw `lc_token` of a Cookie header (HTTP request or Socket.IO handshake). */
-export const tokenOf = (cookieHeader: string | undefined) =>
-  cookieHeader ? fastifyCookie.parse(cookieHeader)[COOKIE] : undefined;
+/** The raw device token of a Cookie header (HTTP request or Socket.IO handshake), from the scheme's cookie. */
+export const tokenOf = (cookieHeader: string | undefined, secure = false) =>
+  cookieHeader ? fastifyCookie.parse(cookieHeader)[cookiesOf(secure).token] : undefined;
 
 /** True when the Host header names this server: an IP, localhost, a .local name or this machine's name (DNS rebinding). */
 function allowedHost(host = ''): boolean {
@@ -48,17 +63,18 @@ function allowedHost(host = ''): boolean {
   return isIP(name) !== 0 || name === 'localhost' || name.endsWith('.local') || name === me;
 }
 
-/** False for a foreign Host, or a page of another site: an Origin header that is not http://<Host>. */
-export function sameOrigin(headers: { origin?: string; host?: string }): boolean {
-  return (
-    allowedHost(headers.host) &&
-    (headers.origin === undefined || headers.origin.toLowerCase() === `http://${headers.host ?? ''}`.toLowerCase())
-  );
+/**
+ * False for a foreign Host, or a page of another site: an Origin header that is not <scheme>://<Host>, the scheme of
+ * the listener (`secure`) the request came in on. Never either scheme: the other listener is another origin.
+ */
+export function sameOrigin(headers: { origin?: string; host?: string }, secure = false): boolean {
+  const origin = `${secure ? 'https' : 'http'}://${headers.host ?? ''}`;
+  return allowedHost(headers.host) && (headers.origin === undefined || headers.origin.toLowerCase() === origin.toLowerCase());
 }
 
-/** The user of the `lc_token` cookie in a raw Cookie header. */
-export function authUser(db: Db, cookieHeader: string | undefined): User | undefined {
-  const token = tokenOf(cookieHeader);
+/** The user of the scheme's device-token cookie in a raw Cookie header. */
+export function authUser(db: Db, cookieHeader: string | undefined, secure = false): User | undefined {
+  const token = tokenOf(cookieHeader, secure);
   return token ? db.getUserByToken(token) : undefined;
 }
 
@@ -133,6 +149,8 @@ export function buildApp({
   baseDir = dataDir,
   relocate,
   relocateError,
+  tls,
+  mdnsName = () => undefined,
 }: {
   dataDir: string;
   maxUploadMB: number;
@@ -141,6 +159,13 @@ export function buildApp({
   /** Moves the data to another folder and restarts there (the admin page's Storage). */
   relocate?: (path: string) => void;
   relocateError?: string;
+  /**
+   * Serves HTTPS too, on `secureServer`. The caller sets its key and certificate (setSecureContext with `leaf()`)
+   * and listens it; `caDer` and `fingerprint` are the CA's, for download and for comparing on a device.
+   */
+  tls?: { caDer: Buffer; fingerprint: string; leaf(): Promise<{ key: string; cert: string }> };
+  /** The final mDNS name (without `.local`), once mDNS answers: the admin page lists `https://<name>.local`. */
+  mdnsName?: () => string | undefined;
 }) {
   const db = openDb(dataDir);
   const filesDir = join(dataDir, 'files');
@@ -179,7 +204,22 @@ export function buildApp({
   app.register(multipart, { limits: { fileSize: maxUploadMB * 1024 * 1024, files: 1 } });
   if (WEB_DIR) app.register(fastifyStatic, { root: WEB_DIR });
 
-  const userOf = (req: FastifyRequest) => authUser(db, req.headers.cookie);
+  // The same routes on a second server. No serverFactory: it would skip Fastify's own setup of app.server. No secure
+  // context yet: the caller sets it before listening.
+  const secureServer = tls ? createHttpsServer({}, app.routing) : undefined;
+  if (secureServer) {
+    app.addHook('onReady', async () => {
+      secureServer.keepAliveTimeout = app.server.keepAliveTimeout;
+      secureServer.requestTimeout = app.server.requestTimeout;
+    });
+    // Closed here only, never after a failed listen: engine.io ties its engine to this server's 'close' event.
+    app.addHook('onClose', (_, done) => {
+      secureServer.closeAllConnections();
+      secureServer.close((err) => done((err as NodeJS.ErrnoException | undefined)?.code === 'ERR_SERVER_NOT_RUNNING' ? undefined : err));
+    });
+  }
+
+  const userOf = (req: FastifyRequest) => authUser(db, req.headers.cookie, isSecure(req));
   const body = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
   const unauthorized = (reply: FastifyReply) => reply.code(401).send({ error: 'unauthorized' });
 
@@ -218,14 +258,15 @@ export function buildApp({
   // Foreign Hosts (DNS rebinding) and cross-site writes (CSRF) are refused; Socket.IO checks both in allowRequest.
   app.addHook('onRequest', async (req, reply) => {
     const safe = req.method === 'GET' || req.method === 'HEAD';
-    if (safe ? !allowedHost(req.headers.host) : !sameOrigin(req.headers)) {
+    if (safe ? !allowedHost(req.headers.host) : !sameOrigin(req.headers, isSecure(req))) {
       return reply.code(403).send({ error: 'forbidden' });
     }
   });
 
   function signIn(reply: FastifyReply, user: User, token = db.createDevice(user.id)) {
     // Signing in over another nick's session keeps that nick on this browser, like a logout.
-    const old = reply.request.cookies[COOKIE];
+    const cookies = cookiesOf(isSecure(reply.request));
+    const old = reply.request.cookies[cookies.token];
     const current = old ? db.getUserByToken(old) : undefined;
     const parked = current && current.id !== user.id ? current : undefined;
     if (old && parked) {
@@ -233,15 +274,19 @@ export function buildApp({
       events.emit('logout', old);
     }
     updateKnown(reply.request, reply, { add: parked, remove: user.id });
-    reply.setCookie(COOKIE, token, COOKIE_OPTS);
+    reply.setCookie(cookies.token, token, cookies.set);
     return publicUser(db.getUser(user.id)!);
   }
 
   /** The nicks logged out on this browser that still sign in, newest first, one token per user. */
-  function knownOf(req: FastifyRequest): { token: string; user: User }[] {
+  const knownOf = (req: FastifyRequest) =>
+    knownIn((req.cookies[cookiesOf(isSecure(req)).known] ?? '').split('.').slice(0, MAX_KNOWN));
+
+  /** The users of these known tokens that still sign in, in order, one token per user. */
+  function knownIn(tokens: string[]): { token: string; user: User }[] {
     const seen = new Set<number>();
     const known: { token: string; user: User }[] = [];
-    for (const token of (req.cookies[KNOWN] ?? '').split('.').slice(0, MAX_KNOWN)) {
+    for (const token of tokens) {
       const user = token ? db.getUserByKnown(token) : undefined;
       if (user && !seen.has(user.id)) {
         seen.add(user.id);
@@ -265,8 +310,9 @@ export function buildApp({
       db.deleteKnown(rest.splice(i >= 0 ? i : rest.length - 1, 1)[0].token);
     }
     const tokens = [...(add ? [db.createKnown(add.id)] : []), ...rest.map((k) => k.token)];
-    if (tokens.length) reply.setCookie(KNOWN, tokens.join('.'), COOKIE_OPTS);
-    else if (req.cookies[KNOWN] !== undefined) reply.clearCookie(KNOWN, { path: '/' });
+    const cookies = cookiesOf(isSecure(req));
+    if (tokens.length) reply.setCookie(cookies.known, tokens.join('.'), cookies.set);
+    else if (req.cookies[cookies.known] !== undefined) reply.clearCookie(cookies.known, cookies.clear);
   }
 
   /** Signs in again as a nick without a password logged out on this browser; undefined when it is not one. */
@@ -393,19 +439,21 @@ export function buildApp({
     if (!user) return unauthorized(reply);
     const password = str(body(req).password);
     if (!validPassword(password)) return reply.code(400).send({ error: 'invalid password' });
-    if (user.passwordHash && !(await verifyPassword(reply, user, str(body(req).currentPassword), tokenOf(req.headers.cookie)))) return reply;
+    const device = tokenOf(req.headers.cookie, isSecure(req));
+    if (user.passwordHash && !(await verifyPassword(reply, user, str(body(req).currentPassword), device))) return reply;
     db.setPasswordHash(user.id, await hashPassword(password));
     return publicUser(db.getUser(user.id)!);
   });
 
   app.post('/api/logout', async (req, reply) => {
-    const token = req.cookies[COOKIE];
+    const cookies = cookiesOf(isSecure(req));
+    const token = req.cookies[cookies.token];
     const user = token ? db.getUserByToken(token) : undefined;
     if (token) {
       db.deleteDevice(token);
       events.emit('logout', token);
     }
-    reply.clearCookie(COOKIE, { path: '/' });
+    reply.clearCookie(cookies.token, cookies.clear);
     // The nick stays listed on this browser, first.
     if (user) updateKnown(req, reply, { add: user });
     return { ok: true };
@@ -471,7 +519,105 @@ export function buildApp({
       .send(createReadStream(path));
   });
 
-  registerAdmin(app, { db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, saveAvatar, dropAvatar, relocate, relocateError });
+  const portOf = (server: { address(): unknown } | undefined) => (server?.address() as AddressInfo | null)?.port ?? null;
+  const httpsPort = () => (secureServer?.listening ? portOf(secureServer) : null);
+
+  // Whether HTTPS is up, and where: the HTTP page probes it, an HTTPS page links the admin page at http://localhost.
+  app.get('/api/https', async () => {
+    const port = httpsPort();
+    const httpPort = portOf(app.server);
+    return port && tls ? { port, httpPort, fingerprint: tls.fingerprint } : { port: null, httpPort };
+  });
+
+  if (tls) {
+    app.get('/localchat-ca.crt', async (_, reply) =>
+      reply
+        .header('Content-Type', 'application/x-x509-ca-cert')
+        .header('Content-Disposition', 'attachment; filename="LocalChat-CA.crt"')
+        .send(tls.caDer),
+    );
+
+    // One-time tokens that carry a session from the HTTP page to the HTTPS one (cookies of one scheme are not the
+    // other's), with the logged-out nicks of that browser. An on-path attacker can plant the HTTP cookies, so the HTTPS
+    // page only peeks at whose session it is (GET) and the user confirms there: the redeem is a POST from the HTTPS
+    // origin, the only way a __Host- cookie is written. Bound to the issuing IP and HTTP device for 5 min.
+    const handoffs = new Map<string, { ip: string; userId: number; device: string; known: string[]; until: number }>();
+    const clientIp = (req: FastifyRequest) => req.ip.replace(/^::ffff:/i, '');
+
+    /** The user of a handoff still valid for this request: not expired, same IP, and its HTTP session still signed in. */
+    function handoffUser(req: FastifyRequest, h: { ip: string; userId: number; device: string; until: number } | undefined) {
+      if (!h || h.until <= Date.now() || h.ip !== clientIp(req)) return undefined;
+      // The HTTP session may have been signed out (or kicked) since.
+      const user = db.getUserByToken(h.device);
+      return user?.id === h.userId ? user : undefined;
+    }
+
+    app.post('/api/handoff', async (req, reply) => {
+      if (isSecure(req)) return reply.code(404).send({ error: 'not found' });
+      const user = userOf(req);
+      if (!user) return unauthorized(reply);
+      const now = Date.now();
+      for (const [t, h] of handoffs) if (h.until <= now) handoffs.delete(t);
+      const token = randomBytes(32).toString('base64url');
+      const device = tokenOf(req.headers.cookie)!;
+      handoffs.set(token, { ip: clientIp(req), userId: user.id, device, known: knownOf(req).map((k) => k.token), until: now + HANDOFF_MS });
+      return { token };
+    });
+
+    // Peek: whose session the token carries, for the HTTPS page's prompt. No cookie, no burn.
+    app.get<{ Querystring: { t?: unknown } }>('/api/handoff', async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const user = isSecure(req) ? handoffUser(req, handoffs.get(str(req.query.t))) : undefined;
+      if (!user) return reply.code(404).send({ error: 'not found' });
+      return { handle: user.handle, name: user.displayName };
+    });
+
+    app.post('/api/handoff/redeem', async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      // Over plain HTTP, leave the token alone: the HTTPS page may still redeem it.
+      if (!isSecure(req)) return reply.code(404).send({ error: 'not found' });
+      const t = str(body(req).token);
+      const h = handoffs.get(t);
+      handoffs.delete(t);
+      const user = handoffUser(req, h);
+      if (!h || !user) return reply.code(400).send({ error: 'invalid token' });
+      // A session already on this browser stays: never sign in over it.
+      const session = userOf(req);
+      if (!session) signIn(reply, user);
+      mergeKnown(req, reply, h.known, session ?? user, session && session.id !== user.id ? user : undefined);
+      return { ok: true };
+    });
+  }
+
+  /**
+   * Adds the nicks carried from the HTTP page to this browser's known list: `add` first, then its own, then the
+   * carried ones, one per user, never `me`. Deletes no row: the carried tokens are the HTTP cookie's too.
+   */
+  function mergeKnown(req: FastifyRequest, reply: FastifyReply, carried: string[], me: User, add?: User) {
+    const seen = new Set([me.id]);
+    const list: { token: string; user: User }[] = [];
+    for (const k of [...knownOf(req), ...knownIn(carried)]) {
+      if (seen.has(k.user.id)) continue;
+      seen.add(k.user.id);
+      list.push(k);
+    }
+    const adding = add && !list.some((k) => k.user.id === add.id) ? add : undefined;
+    // Past MAX_KNOWN, as updateKnown: nicks with a password go first (they can sign in again), oldest first.
+    while (list.length > MAX_KNOWN - (adding ? 1 : 0)) {
+      const i = list.findLastIndex((k) => k.user.passwordHash != null);
+      list.splice(i >= 0 ? i : list.length - 1, 1);
+    }
+    if (adding) list.unshift({ token: db.createKnown(adding.id), user: adding });
+    const cookies = cookiesOf(isSecure(req));
+    if (list.length) reply.setCookie(cookies.known, list.map((k) => k.token).join('.'), cookies.set);
+  }
+
+  registerAdmin(app, {
+    db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, saveAvatar, dropAvatar, relocate, relocateError,
+    mdnsName,
+    httpsPort,
+    fingerprint: () => tls?.fingerprint ?? null,
+  });
 
   app.setNotFoundHandler((req, reply) => {
     const path = req.url.split('?')[0];
@@ -481,5 +627,5 @@ export function buildApp({
     return WEB_DIR ? reply.sendFile('index.html') : reply.type('text/html; charset=utf-8').send(BUILD_PAGE);
   });
 
-  return { app, db, events };
+  return { app, db, events, secureServer };
 }

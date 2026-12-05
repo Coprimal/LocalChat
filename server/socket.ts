@@ -1,4 +1,6 @@
 import type { EventEmitter } from 'node:events';
+import type { Server as HttpsServer } from 'node:https';
+import type { TLSSocket } from 'node:tls';
 import type { FastifyInstance } from 'fastify';
 import { Server, type Socket } from 'socket.io';
 import { authUser, sameOrigin, tokenOf, type AppEvents } from './app.ts';
@@ -35,7 +37,7 @@ const publicOf = (u: User) => ({ id: u.id, handle: u.handle, displayName: u.disp
 export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<AppEvents>) {
   const io = new Server(app.server, {
     serveClient: false,
-    allowRequest: (req, callback) => callback(null, sameOrigin(req.headers)),
+    allowRequest: (req, callback) => callback(null, sameOrigin(req.headers, !!(req.socket as TLSSocket).encrypted)),
   });
 
   // `reset-user` runs in another process: drop the sockets whose device token no longer signs in.
@@ -108,10 +110,11 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
   events.on('message', (messageId) => messageUpdated(messageId));
 
   io.use((socket, next) => {
-    const user = authUser(db, socket.handshake.headers.cookie);
+    const { headers, secure } = socket.handshake;
+    const user = authUser(db, headers.cookie, secure);
     if (!user) return next(new Error('unauthorized'));
     socket.data.userId = user.id;
-    socket.data.token = tokenOf(socket.handshake.headers.cookie);
+    socket.data.token = tokenOf(headers.cookie, secure);
     next();
   });
 
@@ -131,7 +134,7 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
         const args = raw[0] && typeof raw[0] === 'object' && !Array.isArray(raw[0]) ? (raw[0] as Args) : {};
         try {
           // Recheck the token on every event, so logout and reset-user take effect at once.
-          const me = authUser(db, socket.handshake.headers.cookie);
+          const me = authUser(db, socket.handshake.headers.cookie, socket.handshake.secure);
           if (me?.id !== userId) {
             reply({ ok: false, error: 'unauthorized' });
             socket.disconnect(true);
@@ -261,4 +264,13 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
   });
 
   return io;
+}
+
+/**
+ * Serves the same socket.io engine on the HTTPS server too (one engine, so rooms and broadcasts span both).
+ * Call it only after the HTTPS listen succeeded: attaching ties the engine to this server's `close` event,
+ * so closing an HTTPS server that failed to listen would shut the engine the HTTP server still uses.
+ */
+export function attachSecure(io: Server, secureServer: HttpsServer) {
+  io.engine.attach(secureServer, { path: '/socket.io' });
 }

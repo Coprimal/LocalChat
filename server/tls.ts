@@ -193,7 +193,7 @@ const toInt = (ip: string) => ip.split('.').reduce((n, b) => n * 256 + Number(b)
 const isIPv4 = (ip: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split('.').every((b) => Number(b) <= 255);
 
 /** True for an IPv4 address inside the CA's permitted ranges. */
-function permittedIp(ip: string): boolean {
+export function permittedIp(ip: string): boolean {
   if (!isIPv4(ip)) return false;
   return IP_RANGES.some(([net, bits]) => (toInt(ip) >>> (32 - bits)) === (toInt(net) >>> (32 - bits)));
 }

@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppEvents } from './app.ts';
 import type { Db } from './db.ts';
-import { lanAddresses, urlSuffix } from './mdns.ts';
+import { httpsSuffix, lanAddresses, urlSuffix } from './mdns.ts';
 import { checkTarget, listFolders, StorageError, suggestions } from './storage.ts';
+import { permittedIp } from './tls.ts';
 import { VERSION } from './version.ts';
 
 // The admin page (/admin) and its API (/api/admin/*): open only to browsers on the machine that runs the server,
@@ -88,6 +89,12 @@ export type AdminOptions = {
   relocate?: (path: string) => void;
   /** Why the last move failed, if it did. */
   relocateError?: string;
+  /** The final mDNS name (without `.local`), once mDNS answers. */
+  mdnsName: () => string | undefined;
+  /** The port HTTPS listens on, or null while it doesn't. */
+  httpsPort: () => number | null;
+  /** The CA's SHA-256 fingerprint, or null without HTTPS. */
+  fingerprint: () => string | null;
 };
 
 const startedAt = Date.now();
@@ -117,6 +124,14 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
           dirSize(o.filesDir),
           dirSize(o.avatarsDir),
         ]);
+        const httpsPort = o.httpsPort();
+        const fingerprint = o.fingerprint();
+        const name = o.mdnsName();
+        // Only the IPs the CA may vouch for: the certificate names no other.
+        const httpsUrls = (port: number) => [
+          ...(name ? [`https://${name}.local${httpsSuffix(port)}`] : []),
+          ...lanAddresses().filter((a) => permittedIp(a.address)).map((a) => `https://${a.address}${httpsSuffix(port)}`),
+        ];
         return {
           version: VERSION,
           node: process.versions.node,
@@ -124,6 +139,7 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
           dataDir: o.dataDir,
           maxUploadMB: o.maxUploadMB,
           urls: lanAddresses().map((a) => `http://${a.address}${suffix}`),
+          https: httpsPort && fingerprint ? { urls: httpsUrls(httpsPort), fingerprint } : null,
           stats: db.stats(),
           sizes: { database: db_ + wal, files, avatars },
         };
