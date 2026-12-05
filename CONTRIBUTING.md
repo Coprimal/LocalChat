@@ -16,6 +16,8 @@ pnpm typecheck     # type-check server and web
 
 Dev mode keeps its data in `.localchat-dev/` (delete it to start fresh) and announces `chat-dev.local`, so it never touches `~/.localchat`. Other devices on the network open `http://chat-dev.local:5173` or `http://<your IP>:5173` (the terminal prints them).
 
+`pnpm dev` has no HTTPS: people open Vite over HTTP. `pnpm dev:server`, `pnpm start` and the desktop app serve HTTPS beside HTTP, on the port of the last run (saved in `tls/port`), else 443, else 8443, else any free port; `--https-port <n>` asks for one port and nothing else (`0`: any free port). The CA (`ca.crt`, `ca.key`) lives in `tls/` of the `--data` folder (`~/.localchat/tls` by default, `.localchat-dev/tls` for `pnpm dev:server`) and stays there when the admin page moves the data. A damaged CA turns HTTPS off with a warning and is never replaced by itself: delete `tls/` to create a new one, which every device must then trust again. The tests and `pnpm smoke:sea` start the server with `--https-port 0`.
+
 ## Cargo build cache
 
 The desktop tray app (`desktop/`, Rust) builds on an external SSD to free space on the internal disk. A repo-root `.cargo/config.toml` (gitignored, one per machine) sends every Cargo build there: `cargo build`, `cargo test`, `cargo clippy`, rust-analyzer and the release build:

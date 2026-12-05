@@ -248,8 +248,9 @@ function OverviewTab() {
                 height={160}
               />
               <p>
-                Setting up a phone? Scan this code with its camera to open the setup guide, and check that the
-                fingerprint it shows matches the one above.
+                Setting up a phone? Scan this code with its camera to open the setup guide. Check that the SHA-256
+                fingerprint the phone shows for the certificate matches the one above (on Android, right after
+                installing it; remove it if it differs).
               </p>
             </div>
           )}

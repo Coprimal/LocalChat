@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LocalChat docs: install, HTTPS and troubleshooting</title>
+    <meta
+      name="description"
+      content="How to install LocalChat, open the chat on every device, turn on HTTPS with the LocalChat CA, install the chat as an app, get notifications, and fix what goes wrong."
+    />
+    <meta property="og:title" content="LocalChat docs: install, HTTPS and troubleshooting" />
+    <meta
+      property="og:description"
+      content="The step-by-step guide to LocalChat: install, HTTPS, the app, notifications, the admin page and the data folder."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://localchat.coprimal.dev/logo.png" />
+    <meta property="og:url" content="https://localchat.coprimal.dev/docs.html" />
+    <meta name="theme-color" content="#fcfcfe" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="index.html" aria-label="LocalChat home">
+        <img src="logo.png" alt="" width="28" height="28" />
+        <span>LocalChat</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#features">Features</a>
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a class="gh" href="https://github.com/Coprimal/LocalChat" aria-label="LocalChat on GitHub">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+            />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <article class="doc">
+        <header class="doc-head">
+          <h1>LocalChat docs</h1>
+          <p class="lede">
+            One computer runs LocalChat. Everyone else on the same network opens it in a browser. This guide covers
+            each step, from the install to HTTPS, the app, notifications and what to do when something doesn&rsquo;t
+            work.
+          </p>
+        </header>
+
+        <nav class="doc-toc" aria-label="On this page">
+          <h2>On this page</h2>
+          <ol>
+            <li><a href="#install">Install</a></li>
+            <li><a href="#open">Open the chat</a></li>
+            <li>
+              <a href="#https">HTTPS and the LocalChat CA</a>
+              <ol>
+                <li><a href="#fingerprint">Check the fingerprint</a></li>
+                <li><a href="#trust">Trust the CA on each device</a></li>
+                <li><a href="#remove-ca">Remove the CA</a></li>
+                <li><a href="#linux-ports">Linux hosts: ports and ufw</a></li>
+                <li><a href="#ca-security">What a trusted CA can do</a></li>
+              </ol>
+            </li>
+            <li><a href="#app">Install as an app</a></li>
+            <li><a href="#notifications">Notifications and badge</a></li>
+            <li><a href="#admin">Admin page</a></li>
+            <li><a href="#data">Data folder</a></li>
+            <li><a href="#troubleshooting">Troubleshooting</a></li>
+          </ol>
+        </nav>
+
+        <section class="doc-section" id="install">
+          <h2>Install</h2>
+          <p>
+            Install LocalChat on one computer only: the host. It runs the chat server. Phones, tablets and other
+            computers need nothing but a browser.
+          </p>
+          <div class="dl">
+            <a class="dl-main" href="https://github.com/Coprimal/LocalChat/releases/latest">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14" /></svg>
+              <span class="dl-text">
+                <strong class="dl-label">Download LocalChat</strong>
+                <small class="dl-detail">macOS, Windows, Linux</small>
+              </span>
+            </a>
+            <ul class="dl-list" aria-label="All downloads">
+              <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-arm64-Portable.zip">macOS <span>Apple silicon</span></a></li>
+              <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-osx-x64-Portable.zip">macOS <span>Intel</span></a></li>
+              <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-win-x64-Setup.exe">Windows</a></li>
+              <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-x64.AppImage">Linux <span>x64</span></a></li>
+              <li><a href="https://github.com/Coprimal/LocalChat/releases/latest/download/LocalChat-linux-arm64.AppImage">Linux <span>ARM64</span></a></li>
+            </ul>
+          </div>
+
+          <h3 id="install-macos">macOS</h3>
+          <ol class="doc-steps">
+            <li>
+              Download <code>LocalChat-osx-arm64-Portable.zip</code> (Apple silicon) or
+              <code>LocalChat-osx-x64-Portable.zip</code> (Intel). LocalChat needs macOS 13.5 or later.
+            </li>
+            <li>Unzip it and move LocalChat to Applications, so it can update itself.</li>
+            <li>
+              Open it. LocalChat lives in the menu bar, not in the Dock. If macOS asks whether LocalChat may find devices
+              on your local network, allow it: <code>chat.local</code> needs it.
+            </li>
+          </ol>
+
+          <h3 id="install-windows">Windows</h3>
+          <ol class="doc-steps">
+            <li>Download and run <code>LocalChat-win-x64-Setup.exe</code>.</li>
+            <li>If SmartScreen warns, click More info › Run anyway.</li>
+            <li>
+              Allow the firewall prompt, or the other devices can&rsquo;t reach the chat. LocalChat then sits in the
+              tray (it may be behind the arrow next to the clock).
+            </li>
+          </ol>
+
+          <h3 id="install-linux">Linux</h3>
+          <ol class="doc-steps">
+            <li>
+              Download <code>LocalChat-linux-x64.AppImage</code> or <code>LocalChat-linux-arm64.AppImage</code>.
+            </li>
+            <li>Make it executable with <code>chmod +x</code>, then run it.</li>
+            <li>
+              GNOME may need the AppIndicator extension to show the tray icon. On Linux, LocalChat uses ports 8080 and
+              8443: see <a href="#linux-ports">Linux hosts: ports and ufw</a>.
+            </li>
+          </ol>
+
+          <h3 id="tray">The tray menu</h3>
+          <p>
+            LocalChat starts at login (turn it off with Start at login in the menu). Its menu shows the address, for
+            example &quot;Running at http://chat.local&quot;, and opens the chat and the admin page. Stop server stops the
+            chat for everyone until you start it again; Quit closes LocalChat.
+          </p>
+          <p>
+            LocalChat updates itself. It checks GitHub for a new version at launch and every 6 hours, and downloads it in
+            the background. The update is applied once nobody has been connected for a minute; otherwise the menu offers
+            &quot;Restart to update&quot;. Check for updates in the menu checks at once.
+          </p>
+        </section>
+
+        <section class="doc-section" id="open">
+          <h2>Open the chat</h2>
+          <p>
+            On any device on the same network (the same Wi-Fi, or a cable to the same router), open
+            <code>http://chat.local</code>. On the host itself, use Open chat in the menu, or
+            <code>http://localhost</code> (<code>http://localhost:8080</code> on Linux: the menu shows the address). Pick
+            a name: that&rsquo;s the whole sign-up.
+          </p>
+          <ul>
+            <li>
+              <strong>Use the address in the menu.</strong> When another computer on the network already answers to
+              <code>chat.local</code>, LocalChat takes <code>chat-2.local</code>, <code>chat-3.local</code> and so on.
+            </li>
+            <li>
+              <strong>Passwords are optional.</strong> Set one from your avatar menu to use your name from another
+              browser or device. Don&rsquo;t reuse a real password. The host can reset a forgotten one on the
+              <a href="#admin">admin page</a>.
+            </li>
+          </ul>
+
+          <h3 id="ports">Ports</h3>
+          <ul>
+            <li>
+              <strong>HTTP</strong> uses port 80. When 80 is taken, or on a Linux host (apps there can&rsquo;t use ports below
+              1024 without root), it uses 8080, else any free port, and the address shows it: <code>http://chat.local:8080</code>.
+            </li>
+            <li>
+              <strong>HTTPS</strong> uses the port it had last time, else 443, else 8443, else any free port:
+              <code>https://chat.local</code> or <code>https://chat.local:8443</code>. It keeps the same port across
+              restarts, since an installed app and the notification permission belong to that exact address.
+            </li>
+          </ul>
+          <p>
+            Running the server from source? <code>--port</code>, <code>--https-port</code> and <code>--name</code> set the
+            ports and the name: see <code>node server/cli.ts --help</code> and
+            <a href="https://github.com/Coprimal/LocalChat/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>.
+          </p>
+
+          <h3 id="ip">When .local doesn&rsquo;t work</h3>
+          <p>
+            <code>chat.local</code> is found over mDNS (Bonjour), which some Windows and Android devices don&rsquo;t support.
+            Use the host&rsquo;s IP address instead, for example <code>http://192.168.1.20</code>. The admin page lists
+            every address under Overview › Open on the network. The IP can change when the host joins another network or
+            the router hands out a new one.
+          </p>
+        </section>
+
+        <section class="doc-section" id="https">
+          <h2>HTTPS and the LocalChat CA</h2>
+          <p>
+            Over <code>http://chat.local</code>, browsers call the page &quot;Not secure&quot;. They won&rsquo;t install it
+            as an app or show its notifications, and anyone on the network can read the traffic. HTTPS fixes all three,
+            but a browser only opens an HTTPS page whose certificate it trusts. Public certificate authorities don&rsquo;t
+            issue certificates for <code>chat.local</code> or a private IP, and LocalChat works without the internet.
+          </p>
+          <p>
+            So on its first run the host creates its own certificate authority, the LocalChat CA. Each device trusts it
+            once, and from then on opens LocalChat over HTTPS. Devices that don&rsquo;t keep using plain HTTP: nothing
+            is forced.
+          </p>
+
+          <h3 id="setup-guide">The setup guide</h3>
+          <p>
+            Open <code>http://chat.local/setup</code> on the device (or tap &quot;Enable app &amp; notifications&quot; in
+            the banner in the chat, or &quot;Turn on notifications…&quot; in your avatar menu). It offers the
+            certificate, shows its fingerprint, opens the steps for your device, and has a Check again button. To set up
+            a phone, scan the QR code on the host&rsquo;s admin page (Overview › HTTPS): it opens the setup guide on the
+            phone.
+          </p>
+          <p>
+            Once a browser trusts the CA, <code>http://chat.local</code> moves to HTTPS on its own. HTTP and HTTPS keep
+            separate sign-ins, so the HTTPS page asks once &quot;Continue as @yourname?&quot; (or &quot;Add @yourname to
+            this browser?&quot; when you&rsquo;re already signed in there with another name). Continue keeps your name;
+            Not now leaves this browser as it is.
+          </p>
+
+          <h3 id="fingerprint">Check the fingerprint</h3>
+          <p>
+            The setup page and the certificate come over plain HTTP, so someone else on the network could swap either one.
+            Only the host&rsquo;s own screen can be relied on: its admin page, under Overview › HTTPS › Fingerprint
+            (SHA-256), or the terminal LocalChat runs in. Before you trust the certificate, compare that fingerprint with
+            the SHA-256 fingerprint your device shows for the downloaded certificate. All the letters and digits must
+            match, in the same order; colons, spaces and upper or lower case don&rsquo;t matter. If they differ,
+            don&rsquo;t trust it.
+          </p>
+          <p>
+            The number on the setup page alone proves nothing: it comes from the network like the certificate. Where the
+            device shows it:
+          </p>
+          <ul>
+            <li>
+              iPhone and iPad: Settings › General › VPN &amp; Device Management › LocalChat CA › More Details › the
+              certificate › SHA-256.
+            </li>
+            <li>
+              Android: once installed, Settings › Security › Encryption &amp; credentials › Trusted credentials › User ›
+              LocalChat CA (the menu names vary by brand).
+            </li>
+            <li>Mac: Keychain Access › double-click LocalChat CA › Details › Fingerprints › SHA-256.</li>
+            <li>
+              Windows: the certificate window shows only a SHA-1 Thumbprint. In a terminal, in the folder of the download,
+              run <code>certutil -hashfile LocalChat-CA.crt SHA256</code>: it prints the same SHA-256, in lower case
+              without colons. Or check on another device.
+            </li>
+            <li>Firefox and Chrome: their certificate viewer, under SHA-256 Fingerprint.</li>
+          </ul>
+          <p>
+            Where the device shows it only once the certificate is installed and it differs, <a href="#remove-ca">remove
+            the CA</a> at once.
+          </p>
+
+          <h3 id="trust">Trust the CA on each device</h3>
+          <p>
+            The certificate downloads as <code>LocalChat-CA.crt</code> and shows up on the device as LocalChat CA.
+          </p>
+
+          <h4 id="trust-ios">iPhone and iPad</h4>
+          <ol class="doc-steps">
+            <li>Open the setup page in Safari, tap Download certificate, then Allow.</li>
+            <li>
+              Open Settings › General › VPN &amp; Device Management, tap the LocalChat CA profile, then Install (your
+              passcode is asked).
+            </li>
+            <li>
+              Open Settings › General › About › Certificate Trust Settings and turn on LocalChat CA under &quot;Enable full
+              trust for root certificates&quot;.
+            </li>
+            <li>Come back to the setup page and tap Check again.</li>
+          </ol>
+
+          <h4 id="trust-android">Android</h4>
+          <ol class="doc-steps">
+            <li>The phone needs a screen lock (PIN, pattern or password): Android asks for one before it installs a CA.</li>
+            <li>Open the setup page in Chrome and tap Download certificate.</li>
+            <li>
+              Open Settings › Security › Encryption &amp; credentials › Install a certificate › CA certificate, tap Install
+              anyway and pick <code>LocalChat-CA.crt</code> from Downloads. The menu names vary by brand: search Settings
+              for &quot;CA certificate&quot;.
+            </li>
+            <li>
+              Use Chrome: it trusts the certificates you install, Firefox doesn&rsquo;t by default. Then tap Check again.
+            </li>
+          </ol>
+
+          <h4 id="trust-macos">Mac</h4>
+          <ol class="doc-steps">
+            <li>
+              Download the certificate and double-click <code>LocalChat-CA.crt</code>: Keychain Access adds it to the
+              login (or System) keychain.
+            </li>
+            <li>
+              In Keychain Access, double-click LocalChat CA, open Trust and set only &quot;Secure Sockets Layer
+              (SSL)&quot; to Always Trust (leave the others as they are). Close the window and enter your password.
+            </li>
+            <li>
+              Or in Terminal, for every account on this Mac:
+              <code>sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain ~/Downloads/LocalChat-CA.crt</code>
+            </li>
+            <li>Restart the browser. Firefox: see <a href="#trust-firefox">Firefox</a>.</li>
+          </ol>
+
+          <h4 id="trust-windows">Windows</h4>
+          <ol class="doc-steps">
+            <li>Download the certificate, open <code>LocalChat-CA.crt</code> and click Install Certificate.</li>
+            <li>Choose Current User (or Local Machine for every account on this PC).</li>
+            <li>
+              Choose &quot;Place all certificates in the following store&quot; › Browse › Trusted Root Certification
+              Authorities, then Next › Finish, and Yes on the security warning.
+            </li>
+            <li>
+              Restart the browser (Edge and Chrome use this store). Firefox: see <a href="#trust-firefox">Firefox</a>.
+            </li>
+          </ol>
+
+          <h4 id="trust-linux">Linux</h4>
+          <p>Browsers on Linux keep their own list. Download the certificate, then import it in each browser:</p>
+          <ul>
+            <li>
+              Chrome: Settings › Privacy and security › Security › Manage certificates › Authorities › Import, pick
+              <code>LocalChat-CA.crt</code> and tick only &quot;Trust this certificate for identifying websites&quot;.
+            </li>
+            <li>Firefox: as below.</li>
+          </ul>
+
+          <h4 id="trust-firefox">Firefox (any computer)</h4>
+          <p>
+            Firefox keeps its own list of authorities. If it still warns after you trusted the CA on the system, import it
+            there: Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import, pick
+            <code>LocalChat-CA.crt</code> and tick only &quot;Trust this CA to identify websites&quot;. On Android, use Chrome
+            instead.
+          </p>
+
+          <h3 id="remove-ca">Remove the CA</h3>
+          <p>Remove it when you leave the network for good, or when the host creates a new CA.</p>
+          <ul>
+            <li>iPhone and iPad: Settings › General › VPN &amp; Device Management › LocalChat CA › Remove Profile.</li>
+            <li>
+              Android: Settings › Security › Encryption &amp; credentials › User credentials (or Trusted credentials ›
+              User) › LocalChat CA › Remove.
+            </li>
+            <li>Mac: Keychain Access › select LocalChat CA › Delete.</li>
+            <li>
+              Windows: run <code>certmgr.msc</code> (Current User) or <code>certlm.msc</code> (Local Machine) › Trusted
+              Root Certification Authorities › Certificates › LocalChat CA › Delete.
+            </li>
+            <li>Chrome on Linux, and Firefox: the same Authorities list › LocalChat CA › Delete.</li>
+          </ul>
+
+          <h3 id="linux-ports">Linux hosts: ports and ufw</h3>
+          <p>
+            On Linux, apps can&rsquo;t use ports below 1024 without root, so LocalChat listens on 8080 (HTTP) and 8443 (HTTPS):
+            <code>http://chat.local:8080</code> and <code>https://chat.local:8443</code>. ufw blocks
+            them when it is on. Allow them:
+          </p>
+          <pre class="doc-code"><code>sudo ufw allow 8080/tcp
+sudo ufw allow 8443/tcp</code></pre>
+          <p>
+            With 8443 blocked, HTTP still works, but devices never move to HTTPS (see
+            <a href="#banner">The banner never goes away</a>).
+          </p>
+
+          <h3 id="ca-security">What a trusted CA can and can&rsquo;t do</h3>
+          <p>
+            Trusting a CA lets it vouch for websites on your device, so it matters who holds its private key. The LocalChat
+            CA is limited (by the Name Constraints in its certificate) to:
+          </p>
+          <ul>
+            <li><code>.local</code> names and <code>localhost</code>;</li>
+            <li>
+              private IPv4 addresses: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code> and
+              <code>127.0.0.0/8</code>.
+            </li>
+          </ul>
+          <p>
+            IPv6 addresses are not covered: they stay on HTTP.
+          </p>
+          <p>
+            For web (HTTPS) connections, browsers that enforce Name Constraints refuse any certificate it signs for a
+            public site, such as your bank or your mail. Older or non-browser software may ignore that limit, and the CA
+            is not meant for anything but LocalChat&rsquo;s web pages. It could also vouch for other local names and
+            addresses, such as a printer or a router&rsquo;s page. So keep its key, <code>ca.key</code>, private: it never
+            leaves the host. It stays in <code>~/.localchat/tls</code> (on macOS and Linux, readable only by the account
+            that runs LocalChat; on Windows, it relies on the permissions of your user folder), and is never moved or
+            synced with the <a href="#data">data folder</a>. Trust the CA only of a host you trust, and
+            <a href="#remove-ca">remove it</a> when you no longer use that host.
+          </p>
+        </section>
+
+        <section class="doc-section" id="app">
+          <h2>Install as an app</h2>
+          <p>
+            Browsers offer to install a page as an app only over HTTPS, so <a href="#trust">trust the CA</a> first and open
+            the <code>https://</code> address. Then use the browser&rsquo;s own install:
+          </p>
+          <ul>
+            <li>Chrome and Edge on a computer: the install icon in the address bar, or Install in the browser menu.</li>
+            <li>Chrome on Android: menu › Add to Home screen (or Install app).</li>
+            <li>Safari on iPhone and iPad: Share › Add to Home Screen.</li>
+            <li>Safari on a Mac: File › Add to Dock.</li>
+          </ul>
+          <p>
+            The app opens in its own window and shows the same chat, served by the host: the host must be running and on
+            the same network. It belongs to its exact address, port included: if the HTTPS port changes, install it again.
+          </p>
+        </section>
+
+        <section class="doc-section" id="notifications">
+          <h2>Notifications and badge</h2>
+          <p>
+            Turn them on from your avatar menu › Turn on notifications, then allow them. Over plain HTTP the item reads
+            &quot;Turn on notifications…&quot; and opens the <a href="#setup-guide">setup guide</a>: browsers allow
+            notifications only on HTTPS (or on the host itself at <code>http://localhost</code>, with
+            <code>:8080</code> on Linux).
+          </p>
+          <ul>
+            <li>
+              A message from someone else shows a notification when you&rsquo;re not looking at the chat (another tab,
+              another window, or the app in the background). Each conversation has one notification; a newer message
+              replaces it. Click it to open that conversation. Coming back to the chat clears them.
+            </li>
+            <li>
+              The installed app shows the count of new messages on its icon where the system supports it: Chrome and Edge
+              on Windows and macOS (not Linux), Safari web apps on a Mac, and Home Screen apps on iPhone and iPad once
+              notifications are allowed.
+            </li>
+            <li>
+              In a browser tab, the count shows in the tab&rsquo;s title, with a dot on its icon. That part works
+              everywhere, plain HTTP included.
+            </li>
+          </ul>
+
+          <h3 id="notification-limits">The limits</h3>
+          <ul>
+            <li>
+              <strong>LocalChat must stay open</strong>, in a tab or as the installed app. A closed chat gets nothing.
+            </li>
+            <li>
+              <strong>No Web Push.</strong> Waking a closed app needs a push service on the internet, and LocalChat stays
+              on your network. A phone may also pause a page in the background; its notifications then wait until you open
+              it.
+            </li>
+            <li>
+              <strong>iPhone and iPad:</strong> only the Home Screen app gets notifications, on iOS 16.4 or later. Add it
+              with Share › Add to Home Screen and open it from there; a Safari tab can&rsquo;t.
+            </li>
+            <li><strong>Android:</strong> notifications work in Chrome, but there is no count on the app icon.</li>
+          </ul>
+        </section>
+
+        <section class="doc-section" id="admin">
+          <h2>Admin page</h2>
+          <p>
+            Open it from Admin in the LocalChat menu, or at <code>http://localhost/admin</code>
+            (<code>http://localhost:8080/admin</code> on Linux) in a browser on the host.
+            It needs no sign-in, so it opens only on the host: other devices are refused, even at
+            <code>chat.local</code>.
+          </p>
+          <ul>
+            <li>
+              <strong>Overview:</strong> counts, the addresses to open on the network, the version, the largest upload,
+              the data folder and its disk use. With HTTPS on, also the secure addresses, the CA to download, its
+              fingerprint, and a QR code that opens the setup guide on a phone.
+            </li>
+            <li>
+              <strong>Users:</strong> rename someone, remove a photo, sign them out everywhere, or reset a name: Reset
+              clears the password and signs them out, and the next person who joins with that name gets its
+              conversations and history.
+            </li>
+            <li>
+              <strong>Channels:</strong> set a photo, rename or delete a channel (#general stays). Groups are listed too.
+            </li>
+            <li>
+              <strong>Messages:</strong> read and delete messages in channels and groups. Direct messages stay private and
+              are never listed.
+            </li>
+            <li><strong>Storage:</strong> where the data lives, and <a href="#move-data">moving it</a>.</li>
+          </ul>
+        </section>
+
+        <section class="doc-section" id="data">
+          <h2>Data folder</h2>
+          <p>
+            Everything stays on the host, in <code>~/.localchat</code> (on Windows,
+            <code>C:\Users\&lt;you&gt;\.localchat</code>): the messages and users in <code>localchat.db</code>, files in
+            <code>files</code>, photos in <code>avatars</code>, and the LocalChat CA in <code>tls</code>. Nothing goes to a
+            cloud unless you move the data into a synced folder. More in <a href="privacy.html">Privacy</a>.
+          </p>
+
+          <h3 id="move-data">Move the data</h3>
+          <ol class="doc-steps">
+            <li>
+              On the admin page, open Storage. Pick a folder: the buttons offer the ones found on the host, such as iCloud
+              Drive, Google Drive, Dropbox or OneDrive, and those keep a copy in the cloud.
+            </li>
+            <li>
+              Click Move…. A new or empty folder gets a copy of the data; a folder that already holds LocalChat data is
+              used as it is.
+            </li>
+            <li>
+              LocalChat restarts on the new folder and everyone reconnects on their own. The old copy is kept until you
+              delete it.
+            </li>
+          </ol>
+          <p>
+            <code>~/.localchat/location.json</code> remembers the new place. If that folder is missing at start (a drive
+            not plugged in, a cloud app signed out), LocalChat refuses to start rather than start empty: make the folder
+            available again, or delete <code>location.json</code> to go back to <code>~/.localchat</code>.
+          </p>
+          <aside class="callout">
+            <p>
+              <strong>The CA never moves.</strong> <code>~/.localchat/tls</code> holds the CA&rsquo;s private key. It
+              stays on the host when the data moves, and is never copied into a synced folder.
+            </p>
+          </aside>
+
+          <h3 id="start-over">Start over</h3>
+          <p>
+            Quit LocalChat, delete <code>localchat.db</code> (and <code>localchat.db-wal</code> and <code>localchat.db-shm</code> if
+            they are there), <code>files</code> and <code>avatars</code> from the data
+            folder, and start it again. If you moved the data on the admin page, also delete
+            <code>~/.localchat/location.json</code> (or LocalChat refuses to start on the emptied folder) and the old copy
+            of those three left in <code>~/.localchat</code> (or the old chat comes back). Deleting all of
+            <code>~/.localchat</code> also deletes the CA: the host then creates a new one, and every device has to
+            <a href="#remove-ca">remove the old CA</a> and <a href="#trust">trust the new one</a>.
+          </p>
+        </section>
+
+        <section class="doc-section" id="troubleshooting">
+          <h2>Troubleshooting</h2>
+
+          <h3 id="cant-open">chat.local doesn&rsquo;t open</h3>
+          <ul>
+            <li>
+              <strong>Some Windows and Android devices can&rsquo;t look up <code>.local</code> names.</strong> Use the
+              host&rsquo;s <a href="#ip">IP address</a>.
+            </li>
+            <li>
+              <strong>Not the same network.</strong> A guest Wi-Fi, or a router with client isolation (also called AP
+              isolation), keeps devices from reaching each other. Join the main network, or turn isolation off in the
+              router.
+            </li>
+            <li>
+              <strong>The host&rsquo;s firewall.</strong> On Windows, allow LocalChat in Windows Defender Firewall. On
+              Linux, see <a href="#linux-ports">ports and ufw</a>.
+            </li>
+            <li><strong>A VPN on the device</strong> can route the address away from your network: pause it.</li>
+          </ul>
+
+          <h3 id="banner">The banner never goes away</h3>
+          <p>
+            The &quot;Enable app &amp; notifications&quot; banner shows on the HTTP page while that browser can&rsquo;t open
+            the HTTPS one. When you trusted the CA and it still shows:
+          </p>
+          <ul>
+            <li>
+              <strong>The trust isn&rsquo;t complete.</strong> iPhone and iPad need the full-trust switch in Certificate
+              Trust Settings. Firefox needs its <a href="#trust-firefox">own import</a>, and Firefox on Android
+              doesn&rsquo;t use it: use Chrome. Restart the browser after trusting.
+            </li>
+            <li>
+              <strong>The HTTPS port is blocked</strong>, for example 8443 by ufw on a Linux host:
+              <a href="#linux-ports">allow it</a>.
+            </li>
+            <li>
+              <strong>The address isn&rsquo;t covered.</strong> HTTPS works at <code>.local</code> names,
+              <code>localhost</code> and private IPv4 addresses (<code>10.x</code>, <code>172.16.x</code> to
+              <code>172.31.x</code>, <code>192.168.x</code>). Another address, such as a VPN&rsquo;s <code>100.x</code>
+              address or an IPv6 address, stays on HTTP.
+            </li>
+            <li>Then reload the HTTP page. To keep plain HTTP, close the banner with its × button: it stays closed.</li>
+          </ul>
+          <p>
+            On the setup page, Check again says &quot;Not trusted yet&quot; in all three cases, not only the first: check
+            the port and the address too before you redo the steps.
+          </p>
+
+          <h3 id="https-off">&quot;HTTPS is off&quot;</h3>
+          <p>
+            When the setup page says &quot;HTTPS is off on this LocalChat server&quot; and the admin page has no HTTPS
+            section, the host couldn&rsquo;t start HTTPS. HTTP keeps working. The usual cause is a damaged CA. LocalChat writes why to its log,
+            <code>localchat-app.log</code> in <code>~/Library/Application Support/LocalChat</code> (macOS),
+            <code>%LOCALAPPDATA%\LocalChat</code> (Windows) or <code>~/.local/share/LocalChat</code> (Linux), in a line that
+            starts with &quot;HTTPS is off&quot;.
+          </p>
+          <ul>
+            <li>
+              <strong>The CA is damaged</strong> (&quot;ca.key and ca.crt are damaged or don&rsquo;t match&quot;, or
+              &quot;has a key but no certificate&quot;). A restart doesn&rsquo;t fix it: LocalChat never replaces a CA by
+              itself, since every device trusts that one. Quit LocalChat, delete <code>~/.localchat/tls</code>, and start
+              it again. The new CA has a new fingerprint: on every device, <a href="#remove-ca">remove the old CA</a> and
+              <a href="#trust">trust the new one</a>.
+            </li>
+          </ul>
+
+          <h3 id="cert-warning">A certificate warning on the https:// address</h3>
+          <p>
+            The device doesn&rsquo;t trust this host&rsquo;s CA (yet, or any more after the host created a new one), or the
+            address isn&rsquo;t one the CA covers. Follow <a href="#trust">the steps for your device</a>, or use the
+            <code>.local</code> name or a private IP.
+          </p>
+
+          <h3 id="forgot-password">Forgot a password</h3>
+          <p>
+            The host opens the <a href="#admin">admin page</a> › Users and resets that name. Its owner joins with it again
+            and sets a new password.
+          </p>
+
+          <h3 id="more-help">Still stuck?</h3>
+          <p>
+            Open an issue on <a href="https://github.com/Coprimal/LocalChat/issues">GitHub</a>, with the host&rsquo;s system,
+            the device and browser, and what the page or the log says.
+          </p>
+        </section>
+      </article>
+    </main>
+
+    <footer class="foot">
+      <span>MIT · by <a href="https://coprimal.dev">Coprimal</a></span>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/Coprimal/LocalChat">GitHub</a>
+      <a href="https://github.com/Coprimal/LocalChat/blob/main/CHANGELOG.md">Changelog</a>
+    </footer>
+  </body>
+</html>

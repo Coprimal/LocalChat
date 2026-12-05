@@ -62,12 +62,12 @@ const PLATFORMS: { id: Platform; label: string; steps: ReactNode[]; remove: Reac
     steps: [
       <>Download the certificate and double-click LocalChat-CA.crt: Keychain Access adds it to the login (or System) keychain.</>,
       <>
-        In Keychain Access, double-click LocalChat CA, open Trust and set "When using this certificate" to
+        In Keychain Access, double-click LocalChat CA, open Trust and set only "Secure Sockets Layer (SSL)" to
         Always Trust. Close the window and enter your password.
       </>,
       <>
-        Or in Terminal:{' '}
-        <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/Downloads/LocalChat-CA.crt</code>
+        Or in Terminal, for every account on this Mac:{' '}
+        <code>sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain ~/Downloads/LocalChat-CA.crt</code>
       </>,
       <>Restart the browser. {FIREFOX}</>,
     ],
@@ -77,7 +77,11 @@ const PLATFORMS: { id: Platform; label: string; steps: ReactNode[]; remove: Reac
     id: 'windows',
     label: 'Windows',
     steps: [
-      <>Download the certificate, open LocalChat-CA.crt and click Install Certificate.</>,
+      <>
+        Download the certificate, open LocalChat-CA.crt and click Install Certificate. Its Thumbprint is SHA-1: for the
+        SHA-256 fingerprint, run <code>certutil -hashfile LocalChat-CA.crt SHA256</code> in a terminal in the download
+        folder.
+      </>,
       <>Choose Current User (or Local Machine for every account on this PC).</>,
       <>
         Choose "Place all certificates in the following store" › Browse › Trusted Root Certification
@@ -99,11 +103,11 @@ const PLATFORMS: { id: Platform; label: string; steps: ReactNode[]; remove: Reac
       <>Download the certificate.</>,
       <>
         Firefox: Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import, pick
-        LocalChat-CA.crt and tick "Trust this CA to identify websites".
+        LocalChat-CA.crt and tick only "Trust this CA to identify websites".
       </>,
       <>
         Chrome: Settings › Privacy and security › Security › Manage certificates › Authorities › Import, pick
-        LocalChat-CA.crt and tick "Trust this certificate for identifying websites".
+        LocalChat-CA.crt and tick only "Trust this certificate for identifying websites".
       </>,
     ],
     remove: <>The same Authorities list › LocalChat CA › Delete.</>,
@@ -179,9 +183,11 @@ export default function Setup() {
         <p>Its fingerprint (SHA-256):</p>
         <p className="admin-mono setup-fingerprint">{https.fingerprint}</p>
         <p>
-          <strong>Before you trust it,</strong> check that this fingerprint matches the one on the computer that runs
-          LocalChat: its admin page, or the terminal it runs in. This page and the certificate come over plain HTTP, so
-          only the copy on that computer can be relied on: don&rsquo;t trust the certificate if they differ.
+          <strong>Before you trust it,</strong> compare the SHA-256 fingerprint your device shows in the downloaded
+          certificate&rsquo;s details with the one on the computer that runs LocalChat: its admin page, or the terminal
+          it runs in. This page and the certificate come over plain HTTP, so the number above alone proves nothing. The
+          letters and digits must match (colons and case don&rsquo;t matter): don&rsquo;t trust the certificate if they
+          differ, or remove it if it is already installed.
         </p>
       </>
     );
