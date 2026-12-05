@@ -109,6 +109,7 @@ fn main() {
                     autostart::is_enabled(),
                     !translocated,
                     updater.is_some(),
+                    updater.as_ref().map(Updater::version),
                 ));
                 supervisor.start();
             }

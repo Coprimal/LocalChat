@@ -2,7 +2,7 @@
 
 use image::RgbaImage;
 use std::cell::Cell;
-use tray_icon::menu::{CheckMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{AboutMetadata, CheckMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 pub enum Action {
@@ -39,12 +39,19 @@ pub struct Tray {
 
 impl Tray {
     /// `updates`: show the update item (not in a dev run or a translocated app).
-    pub fn new(autostart_on: bool, autostart_allowed: bool, updates: bool) -> Self {
+    /// `version`: the installed app's version, for the About panel.
+    pub fn new(
+        autostart_on: bool,
+        autostart_allowed: bool,
+        updates: bool,
+        version: Option<String>,
+    ) -> Self {
         let status = MenuItem::new("Starting…", false, None);
         let open = MenuItem::new("Open chat", false, None);
         let admin = MenuItem::new("Admin", false, None);
         let start_stop = MenuItem::new("Stop server", true, None);
         let autostart = CheckMenuItem::new("Start at login", autostart_allowed, autostart_on, None);
+        let about = PredefinedMenuItem::about(Some("About LocalChat"), Some(about(version)));
         let version = MenuItem::new("LocalChat", false, None);
         let update = MenuItem::new("Check for updates", false, None);
         let quit = MenuItem::new("Quit", true, None);
@@ -59,6 +66,7 @@ impl Tray {
             &start_stop,
             &autostart,
             &PredefinedMenuItem::separator(),
+            &about,
             &version,
         ])
         .expect("tray menu");
@@ -141,6 +149,25 @@ impl Tray {
 
     pub fn set_autostart(&self, on: bool) {
         self.autostart.set_checked(on);
+    }
+}
+
+/// Shown natively by muda: macOS draws only name, version, copyright and credits; Windows and
+/// Linux draw authors, comments, license and website instead.
+fn about(version: Option<String>) -> AboutMetadata {
+    const AUTHOR: &str = "Coprimal";
+    const LICENSE: &str = "MIT License";
+    const URL: &str = "https://github.com/Coprimal/LocalChat";
+    AboutMetadata {
+        name: Some("LocalChat".into()),
+        version,
+        authors: Some(vec![AUTHOR.into()]),
+        comments: Some("Chat with everyone on your Wi-Fi.".into()),
+        copyright: Some(format!("Copyright © 2026 {AUTHOR}")),
+        license: Some(LICENSE.into()),
+        website: Some(URL.into()),
+        credits: Some(format!("By {AUTHOR}\n{LICENSE}\n{URL}")),
+        ..Default::default()
     }
 }
 

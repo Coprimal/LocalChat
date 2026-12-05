@@ -18,7 +18,7 @@ If the server dies, the tray restarts it after 1, 2, 4, 8, 16, then 30 seconds. 
 
 ### Menu and status dot
 
-The tray icon carries a dot in its lower right corner: green Running, yellow Starting, grey Stopped, red Error. The menu shows the status ("Running at http://...", or "Move LocalChat to Applications" when macOS runs it from a translocated path), Open chat, Admin, Stop/Start server, Start at login, the version, the update item and Quit.
+The tray icon carries a dot in its lower right corner: green Running, yellow Starting, grey Stopped, red Error. The menu shows the status ("Running at http://...", or "Move LocalChat to Applications" when macOS runs it from a translocated path), Open chat, Admin, Stop/Start server, Start at login, About LocalChat (name, version, author Coprimal, GitHub URL, MIT license, in the OS's own About panel), the version, the update item and Quit.
 
 ### Files it writes
 
