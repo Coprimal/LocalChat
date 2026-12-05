@@ -18,12 +18,12 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      // Vite takes an extensionless URL for a module: /admin would serve web/Admin.tsx (case-insensitive disk) as code.
-      // Serve the page instead; the browser keeps /admin, which main.tsx reads.
+      // Vite takes an extensionless URL for a module: /admin would serve web/Admin.tsx (case-insensitive disk) as code,
+      // /setup web/Setup.tsx. Serve the page instead; the browser keeps the path, which main.tsx reads.
       name: 'admin-page',
       configureServer(server) {
         server.middlewares.use((req, _res, next) => {
-          if (/^\/admin\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/';
+          if (/^\/(?:admin|setup)\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/';
           next();
         });
       },

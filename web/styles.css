@@ -616,6 +616,7 @@ select {
 /* Join screen: one column on the page, no card */
 
 .join {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -628,8 +629,8 @@ select {
 /* Shown on the server machine only */
 .join-admin {
   position: absolute;
-  top: calc(var(--safe-top) + var(--space-md));
-  right: calc(var(--safe-right) + var(--space-md));
+  top: var(--space-md);
+  right: var(--space-md);
 }
 
 .join-card {
@@ -1171,7 +1172,26 @@ a.menu-item {
   margin-top: var(--space-2xs);
 }
 
-/* Notifications guide */
+/* Setup banner: over plain HTTP, a link to the setup guide above the app (#root is a flex column) */
+
+.setup-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-accent-soft);
+  font-size: var(--text-sm);
+}
+
+.setup-banner-link {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* Numbered steps (the setup guide) */
 
 .guide-steps {
   display: flex;
@@ -1180,19 +1200,6 @@ a.menu-item {
   margin: 0;
   padding-left: 1.25em;
   color: var(--color-ink-2);
-}
-
-.copy-field {
-  display: flex;
-  gap: var(--space-xs);
-  margin-top: var(--space-2xs);
-}
-
-.copy-field .input {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
 }
 
 /* Profile photo dialog */
@@ -3803,6 +3810,61 @@ emoji-picker {
   text-align: center;
 }
 
+/* Setup guide (/setup): the admin page's layout, one collapsible block per platform */
+
+.setup-fingerprint {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius);
+  background: var(--color-paper-3);
+}
+
+.setup-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.setup-qr {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* A QR code reads best dark on light, in the dark theme too. */
+.setup-qr img {
+  flex: none;
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.setup-platform {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.setup-platform summary {
+  padding: var(--space-sm) var(--space-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup-platform[open] summary {
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.setup-platform .guide-steps,
+.setup-platform p {
+  margin: var(--space-sm) var(--space-md);
+}
+
+.setup-platform code {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   .admin-header {
     flex-wrap: wrap;
@@ -3842,7 +3904,8 @@ emoji-picker {
 
 /* Dialogs: fade and settle from 96 %, centred (they aren't anchored to a trigger) */
 
-.modal-backdrop {
+.modal-backdrop,
+.setup-banner {
   transition: opacity var(--dur-short) var(--ease-out);
 }
 
@@ -3938,7 +4001,8 @@ emoji-picker {
 @starting-style {
   .modal-backdrop,
   .lightbox,
-  .pane-body {
+  .pane-body,
+  .setup-banner {
     opacity: 0;
   }
 

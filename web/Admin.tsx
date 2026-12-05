@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { renderSVG } from 'uqr';
 import logoUrl from '../assets/logo_512.png';
 import type { AdminConversation, AdminUser } from '../server/db.ts';
 import { ApiError, avatarUrl, request, squareImage, uploadAvatar, type Message } from './api.ts';
@@ -14,6 +15,7 @@ type Overview = {
   dataDir: string;
   maxUploadMB: number;
   urls: string[];
+  https: { urls: string[]; fingerprint: string } | null;
   stats: { users: number; messages: number; channels: number; groups: number; dms: number; files: number };
   sizes: { database: number; files: number; avatars: number };
 };
@@ -162,7 +164,11 @@ type DialogState = Parameters<typeof ActionDialog>[0] | null;
 function OverviewTab() {
   const { data, error, reload } = useLoad(() => request<Overview>('GET', '/api/admin/overview'));
   if (!data) return <Loading error={error} onRetry={reload} />;
-  const { stats, sizes } = data;
+  const { stats, sizes, https } = data;
+  // For a phone: the setup guide at an http address whose host the certificate also names (where its HTTPS page lives);
+  // no code when there is none.
+  const hostOf = (u: string) => new URL(u).hostname;
+  const phoneUrl = https && data.urls.find((u) => https.urls.some((h) => hostOf(h) === hostOf(u)));
   const tiles: [string, number][] = [
     ['Users', stats.users],
     ['Messages', stats.messages],
@@ -212,6 +218,43 @@ function OverviewTab() {
           </dd>
         </dl>
       </section>
+      {https && (
+        <section className="admin-section">
+          <h2>HTTPS</h2>
+          <dl className="admin-facts">
+            <dt>Secure addresses</dt>
+            <dd>
+              {https.urls.length
+                ? https.urls.map((u) => (
+                    <a key={u} href={u} className="admin-mono">
+                      {u}
+                    </a>
+                  ))
+                : 'No network connection'}
+            </dd>
+            <dt>Certificate</dt>
+            <dd>
+              <a href="/localchat-ca.crt">Download the LocalChat CA</a>
+            </dd>
+            <dt>Fingerprint (SHA-256)</dt>
+            <dd className="admin-mono">{https.fingerprint}</dd>
+          </dl>
+          {phoneUrl && (
+            <div className="setup-qr">
+              <img
+                src={`data:image/svg+xml,${encodeURIComponent(renderSVG(`${phoneUrl}/setup`, { border: 2 }))}`}
+                alt="QR code of the setup guide"
+                width={160}
+                height={160}
+              />
+              <p>
+                Setting up a phone? Scan this code with its camera to open the setup guide, and check that the
+                fingerprint it shows matches the one above.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -913,7 +956,7 @@ export default function Admin() {
         ) : access === 'denied' ? (
           <p className="admin-denied">
             The admin page opens only on the computer that runs LocalChat, at <code>http://localhost/admin</code> (add
-            the port if the server printed one).
+            the HTTP port if the server printed one).
           </p>
         ) : (
           <>

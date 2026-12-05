@@ -6,19 +6,37 @@
 
 export const canNotify = typeof Notification !== 'undefined' && window.isSecureContext;
 
-/**
- * On a plain-HTTP page in desktop Chrome or Edge: the flags page whose "Insecure origins treated as secure"
- * entry turns notifications on for this address. Null elsewhere.
- */
-export const flagsPage = (() => {
-  const ua = navigator.userAgent;
-  if (window.isSecureContext || !/Chrome\//.test(ua) || /Mobile|Android/.test(ua)) return null;
-  return `${/Edg\//.test(ua) ? 'edge' : 'chrome'}://flags/#unsafely-treat-insecure-origin-as-secure`;
-})();
-
 /** Messages from others since the user last looked at the page: the installed app's badge. */
 let unseen = 0;
 const shown = new Set<Notification>();
+
+// In a secure context, notifications go through the service worker (main.tsx registers it) once it is active.
+// Its notification clicks come back as messages naming the conversation, to any open chat window; a window it opens
+// gets the conversation in its fragment (#c=<id>) instead.
+const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+let registration: ServiceWorkerRegistration | undefined;
+let openHandler: ((conversationId: number) => void) | undefined;
+worker?.ready.then((r) => (registration = r));
+worker?.addEventListener('message', (e: MessageEvent) => {
+  const id = e.data?.conversationId;
+  if (e.source instanceof ServiceWorker && Number.isInteger(id)) openHandler?.(id);
+});
+
+/**
+ * Shows the conversation a notification click names (the chat registers this once it is signed in), and the one in
+ * the fragment of a window opened by such a click; returns the cleanup.
+ */
+export function onNotificationOpen(handler: (conversationId: number) => void): () => void {
+  openHandler = handler;
+  const fromFragment = /^#c=(\d+)$/.exec(location.hash)?.[1];
+  if (fromFragment) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    handler(Number(fromFragment));
+  }
+  return () => {
+    if (openHandler === handler) openHandler = undefined;
+  };
+}
 
 /** The tab is showing and its window has the focus. */
 const watching = () => document.visibilityState === 'visible' && document.hasFocus();
@@ -69,6 +87,7 @@ function seen() {
   setBadge(0);
   for (const n of shown) n.close();
   shown.clear();
+  registration?.getNotifications().then((ns) => ns.forEach((n) => n.close()), () => {});
 }
 
 /** Clears the badge and the notifications whenever the user comes back to the page; returns the cleanup. */
@@ -90,9 +109,14 @@ export function notifyMessage(title: string, body: string, conversationId: numbe
   if (watching()) return;
   setBadge(++unseen);
   if (!canNotify || Notification.permission !== 'granted') return;
+  // One notification per conversation: a newer message replaces the previous one.
+  const options = { body, tag: `localchat:${conversationId}`, icon: '/icon-192.png' };
+  if (registration) {
+    registration.showNotification(title, { ...options, data: { conversationId } }).catch(() => {});
+    return;
+  }
   try {
-    // One notification per conversation: a newer message replaces the previous one.
-    const n = new Notification(title, { body, tag: `localchat:${conversationId}`, icon: '/icon-192.png' });
+    const n = new Notification(title, options);
     shown.add(n);
     n.onclose = () => shown.delete(n);
     n.onclick = () => {

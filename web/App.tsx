@@ -4,7 +4,7 @@ import { Composer, IS_MAC, keyLabel, type ComposeAction, type ComposerHandle } f
 import { ConversationDialog, type DialogRequest } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { MessageList, type JumpTarget } from './MessageList.tsx';
-import { notifyMessage, watchSeen } from './notify.ts';
+import { notifyMessage, onNotificationOpen, watchSeen } from './notify.ts';
 import { Panel, type PanelTab } from './Panel.tsx';
 import { Avatar, conversationTitle, dmPartner, Sidebar } from './Sidebar.tsx';
 
@@ -82,6 +82,7 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
   });
 
   useEffect(watchSeen, []);
+  useEffect(() => onNotificationOpen((id) => latest.current.select(id)), []);
 
   // Users and conversations: loaded on every (re)connect, then kept live by server events.
   useEffect(() => {

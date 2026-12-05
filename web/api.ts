@@ -36,8 +36,16 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 
 export const getMe = () => request<Me>('GET', '/api/me');
 
-/** True on the machine that runs the server: the welcome screen then links to the admin page. */
-export const getAdminLink = () => request<{ show: boolean }>('GET', '/api/admin-link').then((r) => r.show);
+/**
+ * On the machine that runs the server: the admin page's address, at http://localhost (it opens only there); null
+ * elsewhere. On an HTTPS page `location.port` is the TLS port, so the HTTP one comes from the server.
+ */
+export async function getAdminLink(): Promise<string | null> {
+  const { show } = await request<{ show: boolean }>('GET', '/api/admin-link');
+  if (!show) return null;
+  const port = location.protocol === 'https:' ? (await getHttps()).httpPort : Number(location.port);
+  return `http://localhost${port && port !== 80 ? `:${port}` : ''}/admin`;
+}
 
 export const join = (input: { displayName: string; handle?: string; password?: string }) =>
   request<Me>('POST', '/api/join', input);
@@ -49,6 +57,20 @@ export const resume = (userId: number) => request<Me>('POST', '/api/resume', { u
 
 /** Removes a nick from this browser for good. */
 export const forget = (userId: number) => request<{ ok: true }>('POST', '/api/forget', { userId });
+
+/** Whether the server also listens on HTTPS, and on which port (null: HTTP only). */
+export const getHttps = () =>
+  request<{ port: number | null; httpPort: number; fingerprint?: string }>('GET', '/api/https');
+
+/** A one-time token (5 min, plain HTTP only) that carries this session to the HTTPS page. */
+export const handoff = () => request<{ token: string }>('POST', '/api/handoff').then((r) => r.token);
+
+/** Whose session a handoff token carries (HTTPS only); it stays valid. */
+export const peekHandoff = (t: string) =>
+  request<{ handle: string; name: string }>('GET', `/api/handoff?t=${encodeURIComponent(t)}`);
+
+/** Signs in with a handoff token, or adds its nick to this browser when a session is already here. */
+export const redeemHandoff = (token: string) => request<{ ok: true }>('POST', '/api/handoff/redeem', { token });
 
 export const updateMe = (displayName: string) => request<Me>('PATCH', '/api/me', { displayName });
 

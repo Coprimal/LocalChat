@@ -37,8 +37,8 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   const [opening, setOpening] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
 
-  // On the server machine only: a shortcut to the admin page.
-  const [adminLink, setAdminLink] = useState(false);
+  // On the server machine only: a shortcut to the admin page (hidden until its address is known).
+  const [adminLink, setAdminLink] = useState<string | null>(null);
 
   useEffect(() => {
     getKnown()
@@ -121,7 +121,7 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
     <main className="join">
       {adminLink && (
         // The admin page opens only at localhost (not at the network address this page may have been opened with).
-        <a className="btn join-admin" href={`http://localhost${location.port ? `:${location.port}` : ''}/admin`}>
+        <a className="btn join-admin" href={adminLink}>
           <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
             <path
               d="M10 2.5 3.5 5v4.6c0 4 2.8 7 6.5 7.9 3.7-.9 6.5-3.9 6.5-7.9V5L10 2.5Z"
