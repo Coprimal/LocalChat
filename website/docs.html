@@ -347,7 +347,8 @@
           <h4 id="trust-firefox">Firefox (any computer)</h4>
           <p>
             Firefox keeps its own list of authorities. If it still warns after you trusted the CA on the system, import it
-            there: Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import, pick
+            there: Settings › Privacy &amp; Security › Certificates › Manage certificates (older versions: View
+            Certificates; or search Settings for &quot;certificates&quot;) › Authorities › Import, pick
             <code>LocalChat-CA.crt</code> and tick only &quot;Trust this CA to identify websites&quot;. On Android, use Chrome
             instead.
           </p>
@@ -395,6 +396,11 @@ sudo ufw allow 8443/tcp</code></pre>
           </ul>
           <p>
             IPv6 addresses are not covered: they stay on HTTP.
+          </p>
+          <p>
+            Its certificate is also marked for web servers only (Extended Key Usage). Windows enforces that mark: it
+            refuses anything the CA signs for other uses, such as signed software or email. macOS doesn&rsquo;t check it
+            on a CA you trust yourself, which is why the Mac steps above trust it for SSL only.
           </p>
           <p>
             For web (HTTPS) connections, browsers that enforce Name Constraints refuse any certificate it signs for a

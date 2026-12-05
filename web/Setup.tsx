@@ -102,8 +102,9 @@ const PLATFORMS: { id: Platform; label: string; steps: ReactNode[]; remove: Reac
     steps: [
       <>Download the certificate.</>,
       <>
-        Firefox: Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import, pick
-        LocalChat-CA.crt and tick only "Trust this CA to identify websites".
+        Firefox: Settings › Privacy &amp; Security › Certificates › Manage certificates (older versions: View
+        Certificates; or search Settings for "certificates") › Authorities › Import, pick LocalChat-CA.crt and tick only
+        "Trust this CA to identify websites".
       </>,
       <>
         Chrome: Settings › Privacy and security › Security › Manage certificates › Authorities › Import, pick

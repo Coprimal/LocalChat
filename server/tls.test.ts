@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { X509Certificate } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -53,6 +54,11 @@ test('a leaf for a public IP is refused by the name constraints', async () => {
   // A permitted name first, so only the iPAddress constraint can refuse the leaf.
   const leaf = await signLeaf(ca, ['evil.local'], ['192.168.1.5', '8.8.8.8']);
   assert.deepEqual(await handshake(leaf, 'evil.local'), { code: 'UNSPECIFIED', message: 'permitted subtree violation' });
+});
+
+test('the CA is limited to TLS servers', () => {
+  // Extended Key Usage serverAuth only: Windows then refuses what it signs for software or email.
+  assert.deepEqual(new X509Certificate(ca.pem).keyUsage, ['1.3.6.1.5.5.7.3.1']);
 });
 
 test('the CA is created once and its key is private', async () => {

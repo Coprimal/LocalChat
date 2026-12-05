@@ -7,7 +7,8 @@ import { GeneralName, GeneralSubtree, GeneralSubtrees, NameConstraints, id_ce_na
 import type * as X509 from '@peculiar/x509';
 
 // A local CA that each guest device trusts once. Its Name Constraints limit it to `.local` names, `localhost` and
-// private IPv4 ranges, so a leaked key can't vouch for any public site.
+// private IPv4 ranges, so a leaked key can't vouch for any public site; its Extended Key Usage limits it to TLS servers,
+// which Windows enforces on a trusted root (signed software or email from it is refused there; macOS ignores it).
 
 const DAY = 24 * 60 * 60 * 1000;
 const EC = { name: 'ECDSA', namedCurve: 'P-256' } as const;
@@ -75,6 +76,9 @@ async function createCa(lib: typeof X509): Promise<Ca> {
       new lib.KeyUsagesExtension(lib.KeyUsageFlags.keyCertSign | lib.KeyUsageFlags.cRLSign, true),
       await lib.SubjectKeyIdentifierExtension.create(keys.publicKey),
       nameConstraints(lib),
+      // Not critical, as on public CAs. Windows refuses other uses of what it signs (NotValidForUsage); macOS doesn't
+      // check a trusted root's EKU, so there the trust step itself is limited to SSL.
+      new lib.ExtendedKeyUsageExtension([lib.ExtendedKeyUsage.serverAuth]),
     ],
   });
   return { cert, pem: cert.toString('pem'), key: keys.privateKey };
@@ -118,7 +122,8 @@ const REMOVE = 'Remove that folder to create a new CA; every device must then tr
 
 /**
  * The CA in `dir` (`ca.key`, `ca.crt`), created on the first run: ECDSA P-256, valid ~10 years, limited by Name
- * Constraints to `.local` names, `localhost` and private IPv4 ranges. `dir` is kept at mode 0700, `ca.key` at 0600.
+ * Constraints to `.local` names, `localhost` and private IPv4 ranges, and by Extended Key Usage to TLS servers (a CA
+ * saved before that has no EKU and is kept as it is). `dir` is kept at mode 0700, `ca.key` at 0600.
  */
 export async function loadCa(dir: string): Promise<Ca> {
   const lib = await x509();
