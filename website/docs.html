@@ -193,6 +193,14 @@
             every address under Overview › Open on the network. The IP can change when the host joins another network or
             the router hands out a new one.
           </p>
+          <p>
+            A browser treats each address as its own site. If the IP changes, a device that opened LocalChat by IP has to
+            open the new address, use its name again with that name&rsquo;s password (a name without one
+            needs <a href="#forgot-password">the host to reset it</a>), allow notifications again and reinstall the app. The
+            certificate follows on its own: the host signs one for the new IP within a minute, and the CA a device already
+            trusts still covers it. To avoid this, give the host a fixed IP in the router&rsquo;s settings (often called
+            DHCP reservation or static lease), and set a password on your name.
+          </p>
         </section>
 
         <section class="doc-section" id="https">
@@ -289,6 +297,10 @@
             </li>
             <li>
               Use Chrome: it trusts the certificates you install, Firefox doesn&rsquo;t by default. Then tap Check again.
+            </li>
+            <li>
+              Many Android phones can&rsquo;t open <code>chat.local</code>: use the IP address the QR code opens, and
+              see <a href="#ip">When .local doesn&rsquo;t work</a> to keep that address from changing.
             </li>
           </ol>
 
