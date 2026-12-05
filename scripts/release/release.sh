@@ -8,6 +8,8 @@
 #                                                   create the GitHub Release from CHANGELOG.md
 #                                                   (a rerun after a failure goes on where it stopped)
 #   scripts/release/release.sh clean-windows        after a release: delete the Windows VM's build output
+#   scripts/release/release.sh clean-local          after a release: delete this Mac's other builds (every
+#                                                   version but the one just published, test and debug builds)
 #
 # Where each channel builds (see CONTRIBUTING.md, Releasing):
 #   osx-arm64  this Mac, signed with the keychain's Developer ID and notarized (package-app.mjs --sign)
@@ -194,6 +196,39 @@ cmd_clean_windows() {
   echo "disk used after:  $(vm_info diskUsedGB) GB (the disk file may not shrink; Windows' free space grows)"
 }
 
+# After a release: once v<version> is published, every other build on this Mac is an orphan. Deletes
+# dist-app/ except dist-app/release/v<version>/ (old versions, work copies, local package:app and
+# update-test builds, the staged app, the SEA) and, through cargo sweep, the Mac's Cargo builds
+# (debug, test, release, x86_64). Keeps what is not a build: the installed app and its update cache,
+# dist/ (the web UI that `node server/cli.ts` serves), Docker images, the Docker channels' Cargo
+# caches and the x64 Node.
+cmd_clean_local() {
+  [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = false ] ||
+    die "$TAG is not published on GitHub yet: publish it first (its builds may still be needed)"
+  local before entry target
+  before="$(du -sk "$ROOT/dist-app" 2>/dev/null | cut -f1)"
+  shopt -s nullglob
+  for entry in "$ROOT"/dist-app/* "$ROOT"/dist-app/release/*; do
+    case "$entry" in
+      "$ROOT/dist-app/release" | "$OUT") ;;
+      *) echo "delete ${entry#"$ROOT"/}"; rm -rf "$entry" ;;
+    esac
+  done
+  shopt -u nullglob
+  echo "dist-app: $((before / 1024)) MB → $(($(du -sk "$ROOT/dist-app" | cut -f1) / 1024)) MB (kept dist-app/release/$TAG)"
+  # The target dir is on the external SSD: nothing to sweep when it is unplugged.
+  target="$(target_dir)"
+  if [ -d "$target" ]; then
+    cargo sweep --time 0 desktop
+  else
+    echo "Cargo target dir $target is not mounted: skipped"
+  fi
+  if [ -d "$HOME/LocalChatQA/feed" ]; then
+    echo "delete ~/LocalChatQA/feed (update test packages)"
+    rm -rf "$HOME/LocalChatQA/feed"
+  fi
+}
+
 cmd_build() {
   require_clean
   local channels=("$@")
@@ -330,5 +365,6 @@ case "${1:-}" in
   check) cmd_check ;;
   publish) cmd_publish ;;
   clean-windows) cmd_clean_windows ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  clean-local) cmd_clean_local ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac

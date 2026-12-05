@@ -106,6 +106,7 @@ Releases are built on the maintainer's Mac by `scripts/release/release.sh`, not 
 3. **Publish:** `scripts/release/release.sh publish` checks the packages (all five built from HEAD and unchanged since, the binaries' architectures, the macOS signature, notarization and Gatekeeper; `release.sh check` runs only these checks), pushes the tag `vX.Y.Z`, creates the GitHub Release as a draft with the `CHANGELOG.md` section and the files, then publishes it. If it fails halfway, run it again: it goes on where it stopped. Publishing starts `notify-site.yml`, which redeploys coprimal.dev.
 4. **Check:** `gh release view vX.Y.Z --json assets -q '.assets[].name'` lists, for each channel, its installer or portable zip or AppImage, its `-full.nupkg` and its `releases.<channel>.json`.
 5. **Clean the Windows VM:** with the VM running, `LOCALCHAT_WINDOWS_VM=<name> scripts/release/release.sh clean-windows` deletes its build output (`target`, `node_modules`, `dist*`; the package caches stay) and prints its disk use before and after.
+6. **Clean this Mac:** `scripts/release/release.sh clean-local` (only once the release is published) keeps `dist-app/release/vX.Y.Z/` and deletes the rest of `dist-app/` (older versions, work copies, local and update-test builds), sweeps the Mac's Cargo builds (`cargo sweep --time 0`) and deletes `~/LocalChatQA/feed`. The installed app, `dist/`, Docker images and the Docker channels' Cargo caches stay.
 
 Where each channel builds, and what it needs once:
 

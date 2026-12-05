@@ -101,6 +101,12 @@ Then clean the Windows VM (the VM's disk file does not shrink): start it if the 
 LOCALCHAT_WINDOWS_VM=<Windows VM name> scripts/release/release.sh clean-windows
 ```
 
+Last, delete this Mac's orphan builds, so old versions don't pile up. Only after the release is published (the script refuses otherwise): it keeps `dist-app/release/v{version}/` and deletes the rest of `dist-app/` (older versions, work copies, local `package:app` and update-test builds, the staged app, the SEA), sweeps the Mac's Cargo builds on the SSD (`cargo sweep --time 0`: debug, test, release, x86_64) and deletes `~/LocalChatQA/feed`. It keeps the installed app and its update cache, `dist/`, Docker images, the Docker channels' Cargo caches and the x64 Node. Report what it printed.
+
+```bash
+scripts/release/release.sh clean-local
+```
+
 ### Step B6: Print the summary
 
 ```
@@ -111,6 +117,7 @@ Released LocalChat v{version}
   release       → v{version}: 5 channels built locally, tag pushed, GitHub Release published ({url})
   coprimal.dev  → notify-site.yml run {started | missing}
   Windows VM    → build output deleted, disk {before} GB → {after} GB
+  This Mac      → orphan builds deleted: dist-app {before} MB → {after} MB, Cargo {swept size}
   Not released  → {uncommitted files left untouched, or "none"}
 
 Check: gh release view v{version} --repo Coprimal/LocalChat --json assets -q '.assets[].name'
