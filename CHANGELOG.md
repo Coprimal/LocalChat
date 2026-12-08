@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.1 (2026-12-08)
+
+- Settings has a Theme choice (System, Light or Dark) for this browser. System follows the device as before; Light and Dark override it and are remembered. ([#87a4f90](https://github.com/Coprimal/LocalChat/commit/87a4f90))
+
 ## v1.2.0 (2026-12-05)
 
 - LocalChat can now serve HTTPS next to HTTP, from its own certificate authority (CA) that each device trusts once. HTTP keeps working. Over HTTPS the browser offers "Install app" and notifications work, and the old warnings about an insecure page go away. ([#4cd4e8e](https://github.com/Coprimal/LocalChat/commit/4cd4e8e))
