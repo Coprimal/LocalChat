@@ -14,6 +14,13 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="LocalChat" />
+    <script>
+      // The theme chosen in Settings (web/settings.ts), set before the first paint so the page never flashes the other one.
+      try {
+        var mode = localStorage.getItem('localchat:theme');
+        if (mode === 'light' || mode === 'dark') document.documentElement.dataset.mode = mode;
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

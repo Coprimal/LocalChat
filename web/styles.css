@@ -122,8 +122,14 @@
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
+/* A theme picked in Settings overrides the system one, native controls included */
+[data-mode='light'] {
+  color-scheme: light;
+}
+
 /* Dark: re-derived, not inverted; elevation is lightness, shadows give way to rings */
 [data-mode='dark'] {
+  color-scheme: dark;
   --color-paper: oklch(17% 0.008 260);
   --color-paper-2: oklch(19.5% 0.009 260);
   --color-paper-3: oklch(23.5% 0.01 260);

@@ -19,7 +19,7 @@ import { Modal } from './Dialogs.tsx';
 import { plainText } from './markdown.ts';
 import { exitAnimated } from './motion.ts';
 import { canNotify } from './notify.ts';
-import { QUICK_ACTIONS, setQuickActions, useQuickActions } from './settings.ts';
+import { QUICK_ACTIONS, setQuickActions, setTheme, THEMES, useQuickActions, useTheme } from './settings.ts';
 
 /* Shared helpers (App.tsx and later the message list use them too) */
 
@@ -351,13 +351,29 @@ function PasswordDialog({
   );
 }
 
-/** Preferences of this browser: which message actions sit in the hover toolbar. Changes apply at once. */
+/** Preferences of this browser: the theme, and which message actions sit in the hover toolbar. Changes apply at once. */
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const quick = useQuickActions();
+  const theme = useTheme();
   const toggle = (id: (typeof QUICK_ACTIONS)[number]['id']) =>
     setQuickActions(quick.includes(id) ? quick.filter((q) => q !== id) : [...quick, id]);
   return (
     <Modal title="Settings" onClose={onClose}>
+      <p className="modal-text">Theme</p>
+      <div className="segmented" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.id}
+            className={theme === t.id ? 'active' : ''}
+            onClick={() => setTheme(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
       <p className="modal-text">Quick actions shown when you hover a message. The others stay in its "..." menu.</p>
       <ul className="pick-list">
         {QUICK_ACTIONS.map((a) => (

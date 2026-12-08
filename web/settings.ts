@@ -47,3 +47,49 @@ export function useQuickActions(): QuickAction[] {
     () => current,
   );
 }
+
+/** Colour theme of this browser: "system" follows the OS; the others set data-mode on <html> (index.html applies it before the first paint). */
+export const THEMES = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+] as const;
+
+export type Theme = (typeof THEMES)[number]['id'];
+
+const THEME_KEY = 'localchat:theme';
+const themeListeners = new Set<() => void>();
+
+function readTheme(): Theme {
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    return raw === 'light' || raw === 'dark' ? raw : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+let theme = readTheme();
+
+export function setTheme(next: Theme) {
+  theme = next;
+  if (next === 'system') delete document.documentElement.dataset.mode;
+  else document.documentElement.dataset.mode = next;
+  try {
+    if (next === 'system') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+  } catch {
+    // Storage disabled (private mode): the choice lasts until the page reloads.
+  }
+  themeListeners.forEach((l) => l());
+}
+
+export function useTheme(): Theme {
+  return useSyncExternalStore(
+    (l) => {
+      themeListeners.add(l);
+      return () => themeListeners.delete(l);
+    },
+    () => theme,
+  );
+}
