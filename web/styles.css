@@ -832,6 +832,11 @@ select {
   border-top-color: transparent;
 }
 
+.join-anon {
+  min-height: 40px;
+  font-size: var(--text-base);
+}
+
 .join-note {
   font-size: var(--text-sm);
   color: var(--color-muted);

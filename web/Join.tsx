@@ -10,6 +10,9 @@ const TAKEN =
   'This handle is taken. Enter its password, or open LocalChat in the browser and address you joined with.';
 const BAD_HANDLE = 'Use 1-32 letters a-z, digits, "_", "." or "-".';
 
+/** A random 4-digit number for an anonymous join (getRandomValues also works over http). */
+const anonNumber = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+
 /** Turns a failed join into a message and the field it belongs to. */
 function problemOf(err: unknown): Problem & { focusPassword?: boolean } {
   if (!(err instanceof ApiError)) return { field: null, message: "Can't reach LocalChat. Check your connection." };
@@ -73,6 +76,28 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
       const p = problemOf(err);
       setProblem({ field: p.field, message: p.message });
       if (p.focusPassword) requestAnimationFrame(() => passwordRef.current?.focus());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // One click, nothing to type: a new nick "Anonymous #4821" (@anon-4821) with no password.
+  async function joinAnonymously() {
+    if (busy || opening !== null) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      // A number whose handle is taken answers 409: try another one.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const n = anonNumber();
+          return onJoined(await join({ displayName: `Anonymous #${n}`, handle: `anon-${n}` }));
+        } catch (err) {
+          if (!(err instanceof ApiError && err.status === 409) || attempt === 3) throw err;
+        }
+      }
+    } catch (err) {
+      setProblem({ field: null, message: problemOf(err).message });
     } finally {
       setBusy(false);
     }
@@ -255,6 +280,9 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
         <button className="btn btn-primary join-submit" type="submit" disabled={busy || opening !== null}>
           {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? 'Joining…' : 'Join'}
+        </button>
+        <button className="btn join-anon" type="button" onClick={joinAnonymously} disabled={busy || opening !== null}>
+          Join anonymously
         </button>
 
         <p className="hint join-note">LAN only: don't reuse a real password.</p>
