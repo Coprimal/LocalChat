@@ -83,7 +83,8 @@ export function authUser(db: Db, cookieHeader: string | undefined, secure = fals
  * logout: this raw token was signed out; claim: a freed handle of this user id was claimed
  * (the socket layer disconnects the old sockets, so they stop receiving broadcasts).
  * From the admin page: kick: the user was signed out everywhere (reset, sign out); conv: a channel was created or
- * renamed; convRemoved: a conversation was deleted; message: a message was deleted.
+ * renamed; convRemoved: a conversation was deleted; message: a message was deleted; usersRemoved: these users were
+ * deleted with their messages (clients reload).
  * clients: the number of connected sockets changed (app mode reports it).
  */
 export type AppEvents = {
@@ -94,6 +95,7 @@ export type AppEvents = {
   conv: [number];
   convRemoved: [number];
   message: [number];
+  usersRemoved: [number[]];
   clients: [number];
 };
 

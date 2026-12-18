@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { io } from 'socket.io-client';
@@ -15,7 +16,7 @@ const relocated: string[] = [];
 const { app, db, events } = buildApp({ dataDir: join(dir, 'data'), maxUploadMB: 1, relocate: (p) => relocated.push(p) });
 attachSocket(app, db, events);
 const emitted: [string, unknown][] = [];
-for (const name of ['kick', 'conv', 'convRemoved', 'message', 'user'] as const) {
+for (const name of ['kick', 'conv', 'convRemoved', 'message', 'user', 'usersRemoved'] as const) {
   events.on(name, (arg: unknown) => emitted.push([name, arg]));
 }
 
@@ -148,6 +149,60 @@ test('users: rename, sign out (password only) and reset', async () => {
   assert.ok(listed.freedAt != null);
   assert.equal('passwordHash' in listed, false);
   assert.equal((await admin('/users/9999/reset', { method: 'POST' })).statusCode, 404);
+});
+
+test('users: remove deletes them for good, with what they wrote and what points at them', async () => {
+  const data = join(dir, 'data');
+  const keep = db.createUser('keeper', 'Keeper');
+  const gone = db.createUser('anon-0042', 'Anonymous #0042');
+  const other = db.createUser('anon-0043', 'Anonymous #0043');
+  db.createDevice(gone.id);
+  writeFileSync(join(data, 'avatars', 'gone.png'), 'x');
+  db.setAvatar(gone.id, 'gone.png');
+  // A channel message of theirs, replied to, reacted to and pinned by the keeper, with a file.
+  writeFileSync(join(data, 'files', 'g1'), 'x');
+  writeFileSync(join(data, 'files', 'g2'), 'x');
+  db.createAttachment({ id: 'g1', uploaderId: gone.id, conversationId: db.generalId, name: 'a.txt', mime: 'text/plain', size: 1 });
+  db.createAttachment({ id: 'g2', uploaderId: gone.id, conversationId: db.generalId, name: 'b.txt', mime: 'text/plain', size: 1 });
+  const theirs = db.insertMessage({ conversationId: db.generalId, userId: gone.id, body: 'quokka', attachmentIds: ['g1'] });
+  const reply = db.insertMessage({ conversationId: db.generalId, userId: keep.id, body: 'reply', replyToId: theirs.id });
+  db.toggleReaction(theirs.id, keep.id, '👍');
+  db.setPinned(theirs.id, keep.id, true);
+  // Their reaction and pin on the keeper's message.
+  db.toggleReaction(reply.id, gone.id, '🎉');
+  db.setPinned(reply.id, gone.id, true);
+  // A DM, a group with the keeper, and a group of only removed users.
+  const dm = db.openDm(gone.id, keep.id)!;
+  db.insertMessage({ conversationId: dm.id, userId: keep.id, body: 'hi' });
+  const shared = db.createGroup('shared', gone.id, [keep.id]);
+  const lonely = db.createGroup('lonely', gone.id, [other.id]);
+
+  assert.equal((await admin('/users/remove', { method: 'POST', body: { ids: [] } })).statusCode, 400);
+  const res = await admin('/users/remove', { method: 'POST', body: { ids: [gone.id, other.id, other.id, 9999] } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().removed, 2);
+
+  assert.equal(db.getUser(gone.id), undefined);
+  assert.equal(db.getUser(other.id), undefined);
+  assert.equal(db.getMessage(theirs.id), undefined);
+  const kept = db.getMessage(reply.id)!;
+  assert.equal(kept.replyToId, null);
+  assert.equal(kept.pinnedAt, null);
+  assert.deepEqual(kept.reactions, []);
+  assert.equal(db.getConversation(dm.id), undefined);
+  assert.equal(db.getConversation(lonely.id), undefined);
+  assert.deepEqual(db.getConversation(shared.id)!.memberIds, [keep.id]);
+  assert.equal(db.getConversation(shared.id)!.createdBy, null);
+  assert.equal(db.search(keep.id, 'quokka').length, 0);
+  for (const f of ['files/g1', 'files/g2', 'avatars/gone.png']) assert.equal(existsSync(join(data, f)), false);
+  const raw = new DatabaseSync(join(data, 'localchat.db'));
+  assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(), []);
+  raw.close();
+  assert.ok(emitted.some(([n, a]) => n === 'kick' && a === gone.id));
+  assert.ok(emitted.some(([n, a]) => n === 'convRemoved' && a === dm.id));
+  assert.deepEqual(emitted.at(-1), ['usersRemoved', [gone.id, other.id]]);
+  // The handle is free again.
+  assert.ok(db.createUser('anon-0042', 'Anonymous #0042'));
 });
 
 test('storage: checks the target, then answers before relocating', async () => {

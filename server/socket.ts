@@ -108,6 +108,8 @@ export function attachSocket(app: FastifyInstance, db: Db, events: EventEmitter<
     io.in(room(conversationId)).socketsLeave(room(conversationId));
   });
   events.on('message', (messageId) => messageUpdated(messageId));
+  // Their messages are gone from every conversation: clients reload users, conversations and history.
+  events.on('usersRemoved', (userIds) => io.emit('users:removed', { userIds }));
 
   io.use((socket, next) => {
     const { headers, secure } = socket.handshake;

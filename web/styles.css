@@ -3670,6 +3670,36 @@ emoji-picker {
   overflow-wrap: anywhere;
 }
 
+.admin-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.admin-check input,
+.admin-row-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.admin-row-check {
+  /* Centred on the avatar's first line. */
+  margin-top: 9px;
+}
+
 .admin-row-actions {
   flex: none;
   display: flex;

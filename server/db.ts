@@ -361,6 +361,30 @@ export function openDb(dataDir: string) {
     deleteConv: db.prepare(`DELETE FROM conversations WHERE id = ?`),
     convAttachmentIds: db.prepare(`SELECT id FROM attachments WHERE conversation_id = ?`),
     ftsDeleteConv: db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE conversation_id = ?)`),
+    // Removing users (`?` is a JSON array of user ids): what still points at them, so the delete passes the FKs.
+    removedConvIds: db.prepare(
+      `SELECT c.id FROM conversations c WHERE c.kind != 'channel'
+         AND EXISTS (SELECT 1 FROM members m WHERE m.conversation_id = c.id AND m.user_id IN (SELECT value FROM json_each(?1)))
+         AND (c.kind = 'dm' OR NOT EXISTS (SELECT 1 FROM members m WHERE m.conversation_id = c.id
+           AND m.user_id NOT IN (SELECT value FROM json_each(?1))))`,
+    ),
+    usersAttachmentIds: db.prepare(`SELECT id FROM attachments WHERE uploader_id IN (SELECT value FROM json_each(?))`),
+    deleteUsersAttachments: db.prepare(`DELETE FROM attachments WHERE uploader_id IN (SELECT value FROM json_each(?))`),
+    unlinkRepliesToUsers: db.prepare(
+      `UPDATE messages SET reply_to_id = NULL
+       WHERE reply_to_id IN (SELECT id FROM messages WHERE user_id IN (SELECT value FROM json_each(?)))`,
+    ),
+    ftsDeleteUsers: db.prepare(
+      `DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE user_id IN (SELECT value FROM json_each(?)))`,
+    ),
+    deleteUsersReactions: db.prepare(`DELETE FROM reactions WHERE user_id IN (SELECT value FROM json_each(?))`),
+    unpinByUsers: db.prepare(
+      `UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE pinned_by IN (SELECT value FROM json_each(?))`,
+    ),
+    deleteUsersMessages: db.prepare(`DELETE FROM messages WHERE user_id IN (SELECT value FROM json_each(?))`),
+    unsetCreatedBy: db.prepare(`UPDATE conversations SET created_by = NULL WHERE created_by IN (SELECT value FROM json_each(?))`),
+    usersToRemove: db.prepare(`SELECT id, avatar FROM users WHERE id IN (SELECT value FROM json_each(?))`),
+    deleteUsers: db.prepare(`DELETE FROM users WHERE id IN (SELECT value FROM json_each(?))`),
     // Every channel holds every user: a new user joins them all, a new channel gets everyone.
     joinChannels: db.prepare(
       `INSERT OR IGNORE INTO members (conversation_id, user_id, joined_at) SELECT id, ?, ? FROM conversations WHERE kind = 'channel'`,
@@ -499,6 +523,38 @@ export function openDb(dataDir: string) {
         q.deleteUserDevices.run(user.id);
         q.deleteUserKnown.run(user.id);
         return true;
+      }),
+    /**
+     * Deletes these users for good, with their messages, reactions, uploads, DMs and the groups only they are in.
+     * Replies to their messages lose the quote; messages they pinned are unpinned. Returns what was removed, the
+     * conversations deleted, and the attachment files and avatars to unlink.
+     */
+    removeUsers: (userIds: number[]) =>
+      tx(() => {
+        const users = q.usersToRemove.all(JSON.stringify(userIds)) as { id: number; avatar: string | null }[];
+        const ids = JSON.stringify(users.map((u) => u.id));
+        const convIds = (q.removedConvIds.all(ids) as { id: number }[]).map((r) => r.id);
+        const files: string[] = [];
+        for (const id of convIds) {
+          files.push(...(q.convAttachmentIds.all(id) as { id: string }[]).map((r) => r.id));
+          q.ftsDeleteConv.run(id);
+          q.deleteConv.run(id);
+        }
+        files.push(...(q.usersAttachmentIds.all(ids) as { id: string }[]).map((r) => r.id));
+        q.deleteUsersAttachments.run(ids);
+        q.unlinkRepliesToUsers.run(ids);
+        q.ftsDeleteUsers.run(ids);
+        q.deleteUsersReactions.run(ids);
+        q.unpinByUsers.run(ids);
+        q.deleteUsersMessages.run(ids);
+        q.unsetCreatedBy.run(ids);
+        q.deleteUsers.run(ids);
+        return {
+          userIds: users.map((u) => u.id),
+          conversationIds: convIds,
+          files,
+          avatars: users.flatMap((u) => (u.avatar ? [u.avatar] : [])),
+        };
       }),
     // Nicks logged out on a browser: their tokens only list the nick on the Join screen, they never sign in.
     getUserByKnown: (token: string) => q.userByKnown.get(sha256(token)) as User | undefined,

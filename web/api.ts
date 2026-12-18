@@ -178,6 +178,7 @@ export type ServerEvents = {
   'user:upsert': PublicUser;
   'conv:upsert': Conversation;
   'conv:removed': { conversationId: number };
+  'users:removed': { userIds: number[] };
   'msg:new': Message;
   'msg:updated': Message;
   typing: { conversationId: number; userId: number };

@@ -190,6 +190,20 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
         return { ok: true };
       });
 
+      // Deletes users for good (one, a selection, or every anonymous one): see db.removeUsers.
+      admin.post('/users/remove', async (req, reply) => {
+        const raw = body(req).ids;
+        const ids = [...new Set((Array.isArray(raw) ? raw : []).map(numId).filter((id) => id > 0))];
+        if (ids.length === 0) return bad(reply, 'no users');
+        const removed = db.removeUsers(ids);
+        for (const id of removed.userIds) events.emit('kick', id);
+        for (const id of removed.conversationIds) events.emit('convRemoved', id);
+        if (removed.userIds.length) events.emit('usersRemoved', removed.userIds);
+        await Promise.all(removed.files.map((id) => unlink(join(o.filesDir, id)).catch(() => {})));
+        await Promise.all(removed.avatars.map((a) => o.dropAvatar(a)));
+        return { ok: true, removed: removed.userIds.length };
+      });
+
       /* Channels and groups */
 
       admin.get('/conversations', async () => db.listAdminConversations());

@@ -169,6 +169,8 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
     on('user:upsert', onUser);
     on('conv:upsert', onConv);
     on('conv:removed', onRemoved);
+    // Removed users took their messages along: reload everything, as after a reconnect.
+    on('users:removed', load);
     on('msg:new', onNewMessage);
     on('msg:updated', onUpdated);
     if (socket.connected) load();
@@ -177,6 +179,7 @@ export function App({ me: initialMe, onSignedOut }: { me: Me; onSignedOut: () =>
       off('user:upsert', onUser);
       off('conv:upsert', onConv);
       off('conv:removed', onRemoved);
+      off('users:removed', load);
       off('msg:new', onNewMessage);
       off('msg:updated', onUpdated);
     };

@@ -44,6 +44,7 @@ const ERRORS: Record<string, string> = {
   taken: 'A channel already has this name.',
   'no password': 'This user has no password: reset the name instead.',
   'not found': 'It no longer exists. Reload the list.',
+  'no users': 'Select at least one user.',
 };
 const messageOf = (err: unknown) =>
   err instanceof ApiError ? (ERRORS[err.message] ?? err.message) : 'Can’t reach LocalChat. Is the server running?';
@@ -262,12 +263,57 @@ function OverviewTab() {
 
 /* Users */
 
+/** Handles made by "Join anonymously" on the Join screen. */
+const ANON_HANDLE = /^anon-\d{4}$/;
+
 function UsersTab() {
   const { data, error, reload } = useLoad(() => request<AdminUser[]>('GET', '/api/admin/users'));
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [checked, setChecked] = useState<Set<number>>(() => new Set());
   if (!data) return <Loading error={error} onRetry={reload} />;
 
   const act = (opts: NonNullable<DialogState>) => setDialog({ ...opts, run: async (v) => (await opts.run(v), reload()) });
+  // Only users still in the list count: a reload drops the removed ones.
+  const selected = data.filter((u) => checked.has(u.id));
+  const anonymous = data.filter((u) => ANON_HANDLE.test(u.handle));
+  const allChecked = selected.length === data.length;
+
+  function toggle(id: number) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  function remove(users: AdminUser[], title: string) {
+    const messages = users.reduce((n, u) => n + u.messages, 0);
+    act({
+      title,
+      text: (
+        <>
+          {users.length === 1 ? (
+            <>
+              Deletes <strong>{users[0].displayName}</strong> (@{users[0].handle})
+            </>
+          ) : (
+            <>
+              Deletes <strong>{users.length} users</strong>
+            </>
+          )}{' '}
+          for good, with their {messages.toLocaleString()} {messages === 1 ? 'message' : 'messages'}, reactions, files,
+          direct messages and the groups only they are in. They are signed out everywhere. This can't be undone.
+        </>
+      ),
+      action: users.length === 1 ? 'Remove' : `Remove ${users.length}`,
+      danger: true,
+      onClose: () => setDialog(null),
+      run: async () => {
+        await request('POST', '/api/admin/users/remove', { ids: users.map((u) => u.id) });
+        setChecked(new Set());
+      },
+    });
+  }
 
   return (
     <section className="admin-section">
@@ -277,103 +323,147 @@ function UsersTab() {
       {data.length === 0 ? (
         <p className="hint">Nobody has joined yet.</p>
       ) : (
-        <ul className="admin-list">
-          {data.map((u) => (
-            <li className="admin-row" key={u.id}>
-              <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
-              <div className="admin-row-main">
-                <div className="admin-row-title">
-                  <strong>{u.displayName}</strong> <span className="admin-muted">@{u.handle}</span>
-                  {u.freedAt != null ? (
-                    <span className="admin-badge">Reset, free to claim</span>
-                  ) : u.hasPassword ? (
-                    <span className="admin-badge">Password</span>
-                  ) : null}
-                </div>
-                <div className="admin-row-meta">
-                  {u.messages.toLocaleString()} messages · {u.devices} {u.devices === 1 ? 'device' : 'devices'} · last
-                  sign-in {formatDate(u.lastSignIn)} · joined {formatDate(u.createdAt)}
-                </div>
-              </div>
-              <div className="admin-row-actions">
+        <>
+          <div className="admin-bulk">
+            <label className="admin-check">
+              <input
+                type="checkbox"
+                checked={allChecked}
+                ref={(el) => {
+                  if (el) el.indeterminate = selected.length > 0 && !allChecked;
+                }}
+                onChange={() => setChecked(allChecked ? new Set() : new Set(data.map((u) => u.id)))}
+              />
+              {selected.length > 0 ? `${selected.length} selected` : 'Select all'}
+            </label>
+            <div className="admin-row-actions">
+              {anonymous.length > 0 && (
                 <button
                   className="btn"
                   type="button"
-                  onClick={() =>
-                    act({
-                      title: `Rename @${u.handle}`,
-                      action: 'Save',
-                      field: { label: 'Display name', initial: u.displayName },
-                      onClose: () => setDialog(null),
-                      run: (displayName) => request('PATCH', `/api/admin/users/${u.id}`, { displayName }),
-                    })
-                  }
+                  onClick={() => remove(anonymous, `Remove ${anonymous.length} anonymous ${anonymous.length === 1 ? 'user' : 'users'}`)}
                 >
-                  Rename
+                  Remove anonymous ({anonymous.length})
                 </button>
-                {u.avatar && (
+              )}
+              <button
+                className="btn btn-danger"
+                type="button"
+                disabled={selected.length === 0}
+                onClick={() => remove(selected, `Remove ${selected.length} ${selected.length === 1 ? 'user' : 'users'}`)}
+              >
+                Remove selected{selected.length > 0 && ` (${selected.length})`}
+              </button>
+            </div>
+          </div>
+          <ul className="admin-list">
+            {data.map((u) => (
+              <li className="admin-row" key={u.id}>
+                <input
+                  className="admin-row-check"
+                  type="checkbox"
+                  checked={checked.has(u.id)}
+                  onChange={() => toggle(u.id)}
+                  aria-label={`Select ${u.displayName} (@${u.handle})`}
+                />
+                <Avatar name={u.displayName} colorKey={u.handle} src={avatarUrl(u.avatar)} />
+                <div className="admin-row-main">
+                  <div className="admin-row-title">
+                    <strong>{u.displayName}</strong> <span className="admin-muted">@{u.handle}</span>
+                    {u.freedAt != null ? (
+                      <span className="admin-badge">Reset, free to claim</span>
+                    ) : u.hasPassword ? (
+                      <span className="admin-badge">Password</span>
+                    ) : null}
+                  </div>
+                  <div className="admin-row-meta">
+                    {u.messages.toLocaleString()} messages · {u.devices} {u.devices === 1 ? 'device' : 'devices'} · last
+                    sign-in {formatDate(u.lastSignIn)} · joined {formatDate(u.createdAt)}
+                  </div>
+                </div>
+                <div className="admin-row-actions">
                   <button
                     className="btn"
                     type="button"
                     onClick={() =>
                       act({
-                        title: 'Remove photo',
-                        text: `Remove the profile photo of ${u.displayName}?`,
-                        action: 'Remove',
-                        danger: true,
+                        title: `Rename @${u.handle}`,
+                        action: 'Save',
+                        field: { label: 'Display name', initial: u.displayName },
                         onClose: () => setDialog(null),
-                        run: () => request('DELETE', `/api/admin/users/${u.id}/avatar`),
+                        run: (displayName) => request('PATCH', `/api/admin/users/${u.id}`, { displayName }),
                       })
                     }
                   >
-                    Remove photo
+                    Rename
                   </button>
-                )}
-                {u.hasPassword && u.devices > 0 && (
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() =>
-                      act({
-                        title: 'Sign out everywhere',
-                        text: `${u.displayName} is signed out on all ${u.devices} ${u.devices === 1 ? 'device' : 'devices'}, and signs in again with their password.`,
-                        action: 'Sign out',
-                        danger: true,
-                        onClose: () => setDialog(null),
-                        run: () => request('POST', `/api/admin/users/${u.id}/sign-out`),
-                      })
-                    }
-                  >
-                    Sign out
+                  {u.avatar && (
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        act({
+                          title: 'Remove photo',
+                          text: `Remove the profile photo of ${u.displayName}?`,
+                          action: 'Remove',
+                          danger: true,
+                          onClose: () => setDialog(null),
+                          run: () => request('DELETE', `/api/admin/users/${u.id}/avatar`),
+                        })
+                      }
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                  {u.hasPassword && u.devices > 0 && (
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        act({
+                          title: 'Sign out everywhere',
+                          text: `${u.displayName} is signed out on all ${u.devices} ${u.devices === 1 ? 'device' : 'devices'}, and signs in again with their password.`,
+                          action: 'Sign out',
+                          danger: true,
+                          onClose: () => setDialog(null),
+                          run: () => request('POST', `/api/admin/users/${u.id}/sign-out`),
+                        })
+                      }
+                    >
+                      Sign out
+                    </button>
+                  )}
+                  {u.freedAt == null && (
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        act({
+                          title: `Reset @${u.handle}`,
+                          text: (
+                            <>
+                              Clears the password and signs <strong>{u.displayName}</strong> out everywhere. The next person
+                              who joins as <strong>{u.handle}</strong> gets its conversations and history.
+                            </>
+                          ),
+                          action: 'Reset',
+                          danger: true,
+                          onClose: () => setDialog(null),
+                          run: () => request('POST', `/api/admin/users/${u.id}/reset`),
+                        })
+                      }
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <button className="btn btn-danger" type="button" onClick={() => remove([u], `Remove @${u.handle}`)}>
+                    Remove
                   </button>
-                )}
-                {u.freedAt == null && (
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() =>
-                      act({
-                        title: `Reset @${u.handle}`,
-                        text: (
-                          <>
-                            Clears the password and signs <strong>{u.displayName}</strong> out everywhere. The next person
-                            who joins as <strong>{u.handle}</strong> gets its conversations and history.
-                          </>
-                        ),
-                        action: 'Reset',
-                        danger: true,
-                        onClose: () => setDialog(null),
-                        run: () => request('POST', `/api/admin/users/${u.id}/reset`),
-                      })
-                    }
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {dialog && <ActionDialog {...dialog} />}
     </section>
