@@ -11,7 +11,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { fastifyCookie } from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import { isLocal, registerAdmin } from './admin.ts';
+import { isLocal, registerAdmin, type AppUpdate } from './admin.ts';
 import { HANDLE_RE, handleFromName, openDb, type Db, type User } from './db.ts';
 
 export const COOKIE = 'lc_token';
@@ -153,6 +153,7 @@ export function buildApp({
   relocateError,
   tls,
   mdnsName = () => undefined,
+  appUpdate,
 }: {
   dataDir: string;
   maxUploadMB: number;
@@ -168,6 +169,8 @@ export function buildApp({
   tls?: { caDer: Buffer; fingerprint: string; leaf(): Promise<{ key: string; cert: string }> };
   /** The final mDNS name (without `.local`), once mDNS answers: the admin page lists `https://<name>.local`. */
   mdnsName?: () => string | undefined;
+  /** In the desktop app: the update it has downloaded, and how to ask it to apply it (see admin.ts). */
+  appUpdate?: AppUpdate;
 }) {
   const db = openDb(dataDir);
   const filesDir = join(dataDir, 'files');
@@ -617,6 +620,7 @@ export function buildApp({
   registerAdmin(app, {
     db, events, dataDir, baseDir, filesDir, avatarsDir, maxUploadMB, saveAvatar, dropAvatar, relocate, relocateError,
     mdnsName,
+    appUpdate,
     httpsPort,
     fingerprint: () => tls?.fingerprint ?? null,
   });

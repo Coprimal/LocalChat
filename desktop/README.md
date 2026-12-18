@@ -14,6 +14,8 @@ On macOS they sit in `LocalChat.app/Contents/` (`MacOS/LocalChat`, `MacOS/localc
 
 The tray starts the sidecar with `LOCALCHAT_APP=1` and `LOCALCHAT_WEB_DIR`. In that mode the server prints JSON lines on stdout: `{"event":"ready",...}` with its URLs, port and version, and `{"event":"clients","count":N}` when chat tabs join or leave. Closing its stdin is the signal to shut down cleanly. If it does not exit within 5 seconds, the tray kills it.
 
+The other way, the tray writes JSON lines on the server's stdin: `{"event":"update","version":"X.Y.Z"}` once an update is downloaded (`"version":null` when it is no longer offered, e.g. after a failed install), again to each new server process. Pages at localhost then show an "Update" button (chat sidebar and admin Overview, through `/api/admin/app-update`). Clicking it makes the server print `{"event":"apply-update"}`, and the tray installs the downloaded update as the menu item does; a click never starts a check.
+
 If the server dies, the tray restarts it after 1, 2, 4, 8, 16, then 30 seconds. After 5 starts that never reach `ready`, it stops trying and shows the reason it found on stderr (a red dot, "Error: ..."). The wait goes back to 1 second once the server has run for a minute.
 
 ### Menu and status dot
@@ -46,6 +48,7 @@ When updates run:
 - **Check and download:** at launch, then every 6 hours, in the background. The menu item shows "Checking…", "Downloading…", then "Restart to update to vX.Y.Z".
 - **Install by itself** only when nobody can lose a chat. The server must have had no clients for 60 seconds, or have given up with an error. The folder holding the app must also be writable without a password. When both hold, the tray stops the server, Velopack swaps the files, and the app restarts on the same port.
 - **Never by itself** while a chat tab is connected, or while the user has stopped the server. A stopped server stays stopped, because the restarted app would start it again. In those cases the update waits for the menu item or for Quit.
+- **From the page:** a chat or admin page at localhost shows "Update" while an update is downloaded. It asks first (everyone is disconnected for a few seconds), installs like the menu item, and reloads once the server answers with the new version.
 - **At Quit:** a downloaded update is installed after the app exits, with no restart, if the folder is writable.
 - **At most once per version unattended.** If an unattended install fails (the old version comes back and finds the same package), `update-attempted` stops it from trying again by itself. The menu item still offers it.
 - **Off** in a dev run (the app was not installed by Velopack) and in a translocated macOS app (run from Downloads or a disk image). Translocation also turns off start at login.

@@ -4,7 +4,7 @@ import logoUrl from '../assets/logo_512.png';
 import type { AdminConversation, AdminUser } from '../server/db.ts';
 import { ApiError, avatarUrl, request, squareImage, uploadAvatar, type Message } from './api.ts';
 import { Modal } from './Dialogs.tsx';
-import { Avatar } from './Sidebar.tsx';
+import { Avatar, UpdateButton } from './Sidebar.tsx';
 
 /* The admin page (/admin): opens only on the machine that runs the server (the API refuses other devices). */
 
@@ -206,8 +206,9 @@ function OverviewTab() {
           <dt>Running since</dt>
           <dd>{formatDate(data.startedAt)}</dd>
           <dt>Version</dt>
-          <dd>
+          <dd className="admin-version">
             LocalChat {data.version || '?'} · Node {data.node}
+            <UpdateButton />
           </dd>
           <dt>Largest upload</dt>
           <dd>{data.maxUploadMB} MB</dd>

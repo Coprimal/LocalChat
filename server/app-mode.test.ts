@@ -78,6 +78,24 @@ test('app mode reports ready and clients on stdout, and stops when stdin ends', 
   }
   assert.equal((await next('clients')).count, 0);
 
+  // The tray tells the server about a downloaded update on stdin; a page at localhost asks to apply it.
+  const appUpdate = () => fetch(`${url}/api/admin/app-update`).then((r) => r.json());
+  assert.deepEqual(await appUpdate(), { current: ready.version, available: null });
+  assert.equal((await fetch(`${url}/api/admin/app-update`, { method: 'POST' })).status, 409);
+  child.stdin.write('not json\n{"event":"update","version":"9.9.9"}\n');
+  const deadline = Date.now() + 5000;
+  while ((await appUpdate()).available !== '9.9.9') {
+    assert.ok(Date.now() < deadline, 'the update line was not read');
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.equal((await fetch(`${url}/api/admin/app-update`, { method: 'POST' })).status, 200);
+  await next('apply-update');
+  child.stdin.write('{"event":"update","version":null}\n');
+  while ((await appUpdate()).available !== null) {
+    assert.ok(Date.now() < deadline, 'the update was not withdrawn');
+    await new Promise((res) => setTimeout(res, 50));
+  }
+
   child.stdin.end();
   assert.equal(await within(exited, 10_000, 'the server did not exit'), 0);
 });

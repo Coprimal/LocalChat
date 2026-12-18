@@ -882,7 +882,37 @@ select {
 
 .sidebar-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-md);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.update-app {
+  flex: none;
+  min-height: 30px;
+  padding-inline: var(--space-sm);
+  font-size: var(--text-sm);
+}
+
+.update-app .spinner {
+  width: 14px;
+  height: 14px;
+  border-color: var(--color-accent-ink);
+  border-top-color: transparent;
+}
+
+.update-app-error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.admin-facts .admin-version {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .sidebar-scroll {

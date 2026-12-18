@@ -4,6 +4,7 @@ import type { Server as HttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { VERSION } from './version.ts';
 
@@ -126,6 +127,11 @@ async function serve() {
   // SIGTERM for a child process).
   const appMode = process.env.LOCALCHAT_APP === '1';
   const line = (o: object) => process.stdout.write(JSON.stringify(o) + '\n');
+  // The update the tray app has downloaded (it says so on stdin), applied when the admin asks: see appUpdate.
+  let updateVersion: string | null = null;
+  const appUpdate = appMode
+    ? { available: () => updateVersion, apply: () => line({ event: 'apply-update' }) }
+    : undefined;
 
   const { buildApp } = await import('./app.ts');
   const { attachSecure, attachSocket } = await import('./socket.ts');
@@ -185,7 +191,9 @@ async function serve() {
   // fail(): only when the old folder can't start again either.
   const onRelocate = (to: string) => void relocate(to).catch((err) => fail(`LocalChat stopped: ${(err as Error).message}`));
   const build = (relocateError?: string) => {
-    const built = buildApp({ dataDir, baseDir, maxUploadMB, relocate: onRelocate, relocateError, tls, mdnsName: () => mdnsName });
+    const built = buildApp({
+      dataDir, baseDir, maxUploadMB, relocate: onRelocate, relocateError, tls, mdnsName: () => mdnsName, appUpdate,
+    });
     const io = attachSocket(built.app, built.db, built.events);
     // Here, so it survives a data-folder move (which builds the app again).
     if (appMode) built.events.on('clients', (count) => line({ event: 'clients', count }));
@@ -345,6 +353,16 @@ async function serve() {
     // A dead tray app breaks the stdout pipe: ignore EPIPE so a later line can't crash the shutdown below.
     process.stdout.on('error', () => {});
     process.stdin.on('end', shutdown);
+    // JSON lines from the tray: {"event":"update","version":"1.2.4"} once an update is downloaded, version null
+    // when it is no longer offered.
+    createInterface({ input: process.stdin }).on('line', (text) => {
+      try {
+        const msg = JSON.parse(text) as { event?: unknown; version?: unknown };
+        if (msg.event === 'update') updateVersion = typeof msg.version === 'string' && msg.version ? msg.version : null;
+      } catch {
+        // Not a line for us.
+      }
+    });
     process.stdin.resume();
   }
 }

@@ -25,6 +25,9 @@ pub enum ServerEvent {
     Clients {
         count: usize,
     },
+    /// The admin asked (on a page at localhost) to apply the downloaded update now.
+    #[serde(rename = "apply-update")]
+    ApplyUpdate,
 }
 
 /// `None` for the banner, the QR code and any line that is not a known event.
@@ -56,6 +59,10 @@ mod tests {
         assert_eq!(
             parse_line(r#"{"event":"clients","count":1}"#),
             Some(ServerEvent::Clients { count: 1 })
+        );
+        assert_eq!(
+            parse_line(r#"{"event":"apply-update"}"#),
+            Some(ServerEvent::ApplyUpdate)
         );
     }
 

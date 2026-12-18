@@ -198,6 +198,21 @@ impl Updater {
         }
     }
 
+    /// The downloaded update waiting to be applied.
+    pub fn ready_version(&self) -> Option<String> {
+        match &self.phase {
+            Phase::Ready(asset) => Some(asset.Version.clone()),
+            _ => None,
+        }
+    }
+
+    /// From the page's "Update" button: applies a downloaded update, never starts a check.
+    pub fn apply_ready(&mut self, supervisor: &mut Supervisor) {
+        if matches!(self.phase, Phase::Ready(_)) {
+            self.apply(supervisor);
+        }
+    }
+
     pub fn version(&self) -> String {
         self.manager.get_current_version_as_string()
     }

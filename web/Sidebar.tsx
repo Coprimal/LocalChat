@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import logoUrl from '../assets/logo_512.png';
 import {
   ApiError,
+  applyAppUpdate,
   avatarUrl,
   getAdminLink,
+  getAppUpdate,
   getMe,
   logout,
   removeAvatar,
   setPassword,
+  socket,
   squareImage,
   updateMe,
   uploadAvatar,
@@ -588,12 +591,111 @@ const SECTIONS: { kind: Conversation['kind']; title: string; empty: string; newK
   { kind: 'dm', title: 'Direct messages', empty: 'No direct messages yet', newKind: 'dm', newLabel: 'New message' },
 ];
 
+// Only the server's own machine may update the app, at localhost (the admin API refuses any other page).
+const LOCAL_PAGE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+/**
+ * "Update" when the desktop app has downloaded a new version: it restarts the app for everyone, so it asks first.
+ * Once the server answers with the new version, the page reloads to get its new web UI.
+ */
+export function UpdateButton({ className = '' }: { className?: string }) {
+  const [update, setUpdate] = useState<{ current: string; available: string | null } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!LOCAL_PAGE) return;
+    const check = () => getAppUpdate().then(setUpdate, () => {});
+    check();
+    // The app downloads in the background: a new version can turn up while the page is open.
+    const timer = setInterval(check, 10 * 60_000);
+    socket.on('connect', check);
+    return () => {
+      clearInterval(timer);
+      socket.off('connect', check);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!updating || !update) return;
+    const from = update.current;
+    const timer = setInterval(() => {
+      getAppUpdate().then(
+        (now) => {
+          if (now.current !== from) location.reload();
+          else if (!now.available) {
+            // The app restarted the old version: the update failed (the tray's log says why).
+            setUpdating(false);
+            setUpdate(now);
+            setError('The update failed. Try again from the LocalChat menu.');
+          }
+        },
+        () => {}, // Down while it updates.
+      );
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [updating]);
+
+  if (!update?.available && !updating && !error) return null;
+
+  async function apply() {
+    setAsking(false);
+    setUpdating(true);
+    setError(null);
+    try {
+      await applyAppUpdate();
+    } catch (err) {
+      setUpdating(false);
+      setError(err instanceof ApiError && err.status === 409 ? 'No update to apply any more.' : "Couldn't start the update.");
+    }
+  }
+
+  return (
+    <>
+      {error ? (
+        <span className={`update-app-error ${className}`} role="alert" title={error}>
+          Update failed
+        </span>
+      ) : (
+        <button
+          className={`btn btn-primary update-app ${className}`}
+          type="button"
+          onClick={() => setAsking(true)}
+          disabled={updating}
+          title={update?.available ? `Update LocalChat to v${update.available}` : undefined}
+        >
+          {updating && <span className="spinner" aria-hidden="true" />}
+          {updating ? 'Updating…' : 'Update'}
+        </button>
+      )}
+      {asking && update?.available && (
+        <Modal title={`Update to v${update.available}?`} onClose={() => setAsking(false)}>
+          <p className="modal-text">
+            LocalChat restarts to install v{update.available} (you have v{update.current}). Everyone is disconnected for
+            a few seconds, then reconnects by itself.
+          </p>
+          <div className="modal-actions">
+            <button className="btn" type="button" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" type="button" onClick={apply} autoFocus>
+              Update now
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function Sidebar({ me, users, conversations, loading, selectedId, onSelect, onMeChange, onSignedOut, onNew }: Props) {
   return (
     <nav className="sidebar" aria-label="Conversations">
       <header className="sidebar-header">
         <img className="sidebar-logo" src={logoUrl} alt="" width={32} height={32} />
         <h1 className="sidebar-title">LocalChat</h1>
+        <UpdateButton />
         <UserMenu me={me} onMeChange={onMeChange} onSignedOut={onSignedOut} />
       </header>
 

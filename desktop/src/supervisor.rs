@@ -37,6 +37,8 @@ struct Run {
     child: Child,
     stdin: Option<ChildStdin>,
     stderr: JoinHandle<()>,
+    /// The update version last told to this server (it starts with none).
+    announced: Option<String>,
 }
 
 pub struct Supervisor {
@@ -111,8 +113,25 @@ impl Supervisor {
         self.state = State::Stopped;
     }
 
-    pub fn handle(&mut self, msg: Msg) {
+    /// Tells the server which downloaded update its pages may offer (`None`: none). Only changes are sent,
+    /// and each new server process starts with none, so a restarted one hears it again.
+    pub fn announce_update(&mut self, version: Option<&str>) {
+        let Some(run) = &mut self.run else { return };
+        if run.announced.as_deref() == version {
+            return;
+        }
+        run.announced = version.map(str::to_string);
+        let line = serde_json::json!({ "event": "update", "version": version });
+        if let Some(stdin) = &mut run.stdin {
+            // A server that just died is noticed by its stdout thread: nothing to do here.
+            let _ = writeln!(stdin, "{line}").and_then(|()| stdin.flush());
+        }
+    }
+
+    /// True when the current server asks to apply the downloaded update.
+    pub fn handle(&mut self, msg: Msg) -> bool {
         match msg {
+            Msg::Event(g, ServerEvent::ApplyUpdate) => return g == self.generation,
             Msg::Event(g, ServerEvent::Ready { urls, version, .. }) if g == self.generation => {
                 self.ready_at = Some(Instant::now());
                 self.starts_without_ready = 0;
@@ -133,6 +152,7 @@ impl Supervisor {
             Msg::Restart(g) if g == self.generation => self.spawn(),
             _ => {}
         }
+        false
     }
 
     fn spawn(&mut self) {
@@ -193,6 +213,7 @@ impl Supervisor {
             stdin: child.stdin.take(),
             child,
             stderr,
+            announced: None,
         });
     }
 

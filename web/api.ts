@@ -36,6 +36,13 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 
 export const getMe = () => request<Me>('GET', '/api/me');
 
+/** The desktop app's downloaded update (only a page at localhost may ask): `available` is null when there is none. */
+export const getAppUpdate = () =>
+  request<{ current: string; available: string | null }>('GET', '/api/admin/app-update');
+
+/** Asks the desktop app to apply it: the server stops, the app updates and starts again. */
+export const applyAppUpdate = () => request<{ ok: true }>('POST', '/api/admin/app-update');
+
 /**
  * On the machine that runs the server: the admin page's address, at http://localhost (it opens only there); null
  * elsewhere. On an HTTPS page `location.port` is the TLS port, so the HTTP one comes from the server.

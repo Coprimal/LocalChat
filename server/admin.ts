@@ -73,6 +73,14 @@ const numId = (v: unknown) => {
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 };
 
+/** The desktop app's updater, as the server sees it through the tray's stdin and its own stdout. */
+export type AppUpdate = {
+  /** The version the tray has downloaded and offers, or null. */
+  available: () => string | null;
+  /** Asks the tray to apply it: it stops this server, updates and restarts the app. */
+  apply: () => void;
+};
+
 export type AdminOptions = {
   db: Db;
   events: EventEmitter<AppEvents>;
@@ -91,6 +99,8 @@ export type AdminOptions = {
   relocateError?: string;
   /** The final mDNS name (without `.local`), once mDNS answers. */
   mdnsName: () => string | undefined;
+  /** Missing outside the desktop app (dev runs, tests): no update is ever offered. */
+  appUpdate?: AppUpdate;
   /** The port HTTPS listens on, or null while it doesn't. */
   httpsPort: () => number | null;
   /** The CA's SHA-256 fingerprint, or null without HTTPS. */
@@ -143,6 +153,18 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions) {
           stats: db.stats(),
           sizes: { database: db_ + wal, files, avatars },
         };
+      });
+
+      /* App update (desktop app): the chat page on this machine and the admin page offer it */
+
+      admin.get('/app-update', async () => ({ current: VERSION, available: o.appUpdate?.available() ?? null }));
+
+      // Answers first: the tray then stops this server, so the reply must be out before the line is.
+      admin.post('/app-update', async (req, reply) => {
+        const appUpdate = o.appUpdate;
+        if (!appUpdate?.available()) return reply.code(409).send({ error: 'no update' });
+        reply.raw.once('finish', () => appUpdate.apply());
+        return { ok: true };
       });
 
       /* Users */

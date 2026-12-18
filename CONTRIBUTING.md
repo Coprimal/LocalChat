@@ -83,7 +83,7 @@ Environment overrides:
 
 Names that must never change, or installed apps stop updating: packId `LocalChat`, bundle id `dev.coprimal.localchat`, channels `osx-arm64`, `osx-x64`, `win-x64`, `linux-x64`, `linux-arm64`, the sidecar name `localchat-server`.
 
-How it updates: the tray checks at launch and every 6 hours and downloads in the background. A downloaded update is applied by itself once the server has had no clients for 60 seconds (or gave up with an error) and the install folder is writable; otherwise the menu offers "Restart to update to vX.Y.Z", and Quit applies it when the install folder is writable. A server stopped from the menu stays stopped: the update waits for the menu item or Quit. An update the app already tried to apply by itself (`update-attempted` in its config folder) is only offered in the menu after that.
+How it updates: the tray checks at launch and every 6 hours and downloads in the background. A downloaded update is applied by itself once the server has had no clients for 60 seconds (or gave up with an error) and the install folder is writable; otherwise the menu offers "Restart to update to vX.Y.Z", and so does an "Update" button on chat and admin pages at localhost, and Quit applies it when the install folder is writable. A server stopped from the menu stays stopped: the update waits for the menu item or Quit. An update the app already tried to apply by itself (`update-attempted` in its config folder) is only offered in the menu after that.
 
 ### Testing in a macOS VM
 
@@ -93,6 +93,7 @@ Update rehearsal: package two versions (`--version 1.0.90`, `--version 1.0.91`),
 
 - Nobody connected: it restarts as 1.0.91 within about 75 seconds (`defaults read /Applications/LocalChat.app/Contents/Info CFBundleShortVersionString`).
 - A chat tab joined: no update by itself; the menu shows "Restart to update to v1.0.91", and clicking it or Quit applies it.
+- A chat tab joined at `http://localhost`: its sidebar shows "Update"; Update now restarts the app as 1.0.91 and the tab reloads on its own.
 - Install folder not writable (`chmod a-w` on the folder holding the app): only the menu item applies it, Quit does not.
 
 Before each run delete `~/Library/Application Support/LocalChat/update-attempted` and `~/Library/Caches/velopack`. Afterwards delete the app, the zips, the feed, `~/.localchat`, `~/Library/Application Support/LocalChat`, `~/Library/Caches/velopack` and `~/Library/Logs/velopack_LocalChat.log`.

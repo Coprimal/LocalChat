@@ -115,9 +115,12 @@ fn main() {
             }
             Event::UserEvent(AppEvent::Sidecar(msg)) => {
                 let was_running = matches!(supervisor.state(), State::Running { .. });
-                supervisor.handle(msg);
+                let apply_update = supervisor.handle(msg);
                 if let (false, State::Running { urls, .. }) = (was_running, supervisor.state()) {
                     let _ = fs::write(&url_file, &urls.local);
+                }
+                if apply_update && let Some(u) = &mut updater {
+                    u.apply_ready(&mut supervisor);
                 }
             }
             Event::UserEvent(AppEvent::Update(msg)) => {
@@ -166,6 +169,9 @@ fn main() {
         if let Some(u) = &mut updater {
             u.note(supervisor.state());
         }
+        // The pages at localhost offer the downloaded update (an "Update" button).
+        let ready = updater.as_ref().and_then(Updater::ready_version);
+        supervisor.announce_update(ready.as_deref());
         if let Some(t) = &tray {
             refresh(t, &supervisor, translocated, updater.as_ref());
         }
