@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2 (2026-12-18)
+
+- The join page has a "Join anonymously" button: one click and you are in as "Anonymous #1234" (handle `@anon-1234`, a random number), with no name or password to type. It can be renamed or given a password later in Settings. ([#d2fbed7](https://github.com/Coprimal/LocalChat/commit/d2fbed7))
+
 ## v1.2.1 (2026-12-08)
 
 - Settings has a Theme choice (System, Light or Dark) for this browser. System follows the device as before; Light and Dark override it and are remembered. ([#87a4f90](https://github.com/Coprimal/LocalChat/commit/87a4f90))
