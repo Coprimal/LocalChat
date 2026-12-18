@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.3 (2026-12-18)
+
+- The admin Users tab can remove users: one at a time, several selected at once, or every anonymous one ("Join anonymously" nicks, handle `anon-1234`) with one click. Removing a user deletes them for good with their messages, reactions, files, direct messages and the groups only they are in, and signs them out everywhere. ([#ad05107](https://github.com/Coprimal/LocalChat/commit/ad05107))
+
 ## v1.2.2 (2026-12-18)
 
 - The join page has a "Join anonymously" button: one click and you are in as "Anonymous #1234" (handle `@anon-1234`, a random number), with no name or password to type. It can be renamed or given a password later in Settings. ([#d2fbed7](https://github.com/Coprimal/LocalChat/commit/d2fbed7))
